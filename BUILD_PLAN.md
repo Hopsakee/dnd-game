@@ -566,6 +566,41 @@ Decided by Jelle 2026-11-16: before M9, the engine gets the four gaps he named i
   - What a 1.00 does not cover: `eval` does not compare cells, `at`, directions, descriptions, attitudes, groups, the guardian, uses other than the win, or a guard's flags (only that an item has one). And the skills were written by a session that knew the gold; The Goblin Cave, with no gold anyone has read, stays the real test.
 - One live test (key narrated as lock-picking) failed once and passed on its rerun and in the next full run: the model is not deterministic, and nothing in this milestone touches it.
 
+### M8.6 — Read aloud, earned, never told
+Decided by Jelle 2026-12-31, before M9. In the play test of the gold Azzinax the village text and the item list gave away that Hye-young pays 8 sp if pressed. The fix must work for any secret in any book, not for coins.
+
+**The rule.** Everything in a book is one of three kinds:
+
+| Kind | When the player gets it | Where it lives |
+|---|---|---|
+| Read aloud | on entering, or at any time | `description`, names, `activity`, `senses`, lore |
+| Earned | after the action that earns it: talking, searching, examining, passing a check | `reveals` on a challenge, or a guard (`requires`) on an item or use |
+| Never told | never; it only steers the game | numbers and behaviour the engine uses (DCs, attitudes, stat blocks) |
+
+**Python guards the earned text.** The interpreter matches the player's words to something that can be attempted here. Python decides whether that earns it, and only then does the text leave the adventure data.
+
+**Engine.**
+- One model, the challenge, carries all earned things. `ability` becomes optional. Without a roll the challenge says which action earns it (`by`: talk, search or examine), and Python checks the action. With a roll, any attempt counts, as now. A challenge as target is resolved before the rules for the action (today `talk` and `search` aimed at one are blocked).
+- `on_success.reveals`: the text this earns, written to be read by the player. Python shows it word for word, as it shows a room's description, so it cannot be lost or reworded.
+- `set_flag` records that it was earned; each revealing challenge has its own flag. The text is looked up from the adventure by flag: no new event and no new saved state. It goes back into the narrator's scene only where it was earned, or when the player asks what they know.
+- The narrator gets a chosen list of fields, not the whole turn: no goals, no challenge ids, no flag names, and none of the interpreter's own words (`approach`, `lore_query`). Each of these can name a secret. Goals stay with the interpreter, and no text shown to the player repeats one.
+- People in the text become creatures that can be talked to: a Commoner stat block from the SRD, attitude friendly. With `reveals` this is the "what they know and will tell" part of story domain 3; who they are stays there.
+- The narrator may answer in character when nothing is earned, but gives no new facts.
+
+**Converter, test book and gold.**
+- The converter sorts each piece of book text into the three kinds. Boxed read-aloud text, where the book has it, is the first kind. Text for the game master with a condition ("if asked", "if pressed", "on a success") is earned. Lore holds only what anyone may know. When it cannot tell, it asks.
+- `verify` rejects a DC in player-visible text.
+- `adventure-ingest` generates a list of all three kinds from the adventure, for Jelle to check: each earned piece and how it is earned, and all text shown without earning it. A secret left in a description is found there. The list holds book text, so it stays with the adventure, out of this repo.
+- The Miller's Cellar gets an example of earned text and of a person to talk to. The gold Azzinax (a dnd-adventures PR) follows the rule, without the DC 5 for asking about payment.
+
+**Limit.** A model judges whether the player's words match a goal, so a vague question can earn a secret.
+
+**Done when:**
+1. A scripted playthrough shows that no earned text reaches the narrator or the player before its action.
+2. With the real model, asking in your own words earns it, from a person and from a monster; prying without the action gets nothing.
+3. The converter has sorted Azzinax and The Goblin Cave, and Jelle has checked both lists.
+4. Jelle plays the village of the gold Azzinax on his phone.
+
 ### M9 — Scaling to one player (The Goblin Cave)
 - An `adventure-ingest scale` stage: each encounter's difficulty for the party the book was written for, cut to one character's budget (fewer or weaker monsters), deterministically.
 - The obstacle check of `verify` covers the skills a party shares (Arcana, Thieves' Tools).
