@@ -16,6 +16,14 @@ locations:
     exits: [{id: yard_a, to: room1, direction: east}]
     on_enter:
       - {set_flag: ledger_returned, requires: {flags: [has_ledger]}}
+    checks:
+      - id: ask_for_pay
+        goal: get Wenna to pay in coin instead of the potion
+        ability: CHA
+        skill: persuasion
+        dc: 5
+        requires: {not_flags: [took_potion, asked_for_pay]}
+        on_success: {set_flag: asked_for_pay}
 
   - id: room1
     name: Flour Store
@@ -165,11 +173,11 @@ items:
     requires: {not_flags: [took_pay]}
   - id: wennas_pay
     name: Wenna's Silver
-    description: Five silver pieces Wenna pays instead, if the hero asks to be paid.
+    description: Five silver pieces from Wenna.
     location: yard
     coins: {sp: 5}
     on_take: {set_flag: took_pay}
-    requires: {not_flags: [took_potion]}
+    requires: {flags: [asked_for_pay], not_flags: [took_potion]}
   - id: handaxe
     name: Rusty Handaxe
     description: A rusty handaxe forgotten between two flour sacks.

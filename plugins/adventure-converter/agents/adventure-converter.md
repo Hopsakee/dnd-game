@@ -110,6 +110,10 @@ and put to Jelle yourself.
 
 - No book text in dnd-game, ever, also not in these skills. Descriptions in the
   stage files are short paraphrases in your own words.
+- **The player reads names and descriptions.** What only the game master
+  knows ("if you press her, she pays", a DC, what a trap does) never goes in
+  them; it goes in a field (a challenge, `requires`, a hazard), so the player
+  finds it out by trying (play test, 2026-12-31).
 - Extract only what an engine field reads. Story, NPC lore and pictures wait
   for later milestones; list them under "Engine gaps" when they matter for play.
 - Ids are snake_case. Places and exits follow the map convention (skill `map`);

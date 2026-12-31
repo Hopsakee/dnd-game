@@ -32,3 +32,13 @@ challenges:
     defeated: [goblin_1, goblin_2]
   on_success:
     set_flag: has_ledger
+- at: yard
+  id: ask_for_pay
+  goal: get Wenna to pay in coin instead of the potion
+  ability: CHA
+  skill: persuasion
+  dc: 5
+  requires:
+    not_flags: [took_potion, asked_for_pay]
+  on_success:
+    set_flag: asked_for_pay

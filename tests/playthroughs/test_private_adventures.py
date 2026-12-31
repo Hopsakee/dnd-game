@@ -73,9 +73,26 @@ def do(adventure, state, faces=(), **intent):
     return resolution, apply_events(state, resolution.events)
 
 
+def ask_for_payment(adventure, state):
+    return do(adventure, state, [10], action="ability_check", target_id="press_for_payment",
+              ability="CHA", skill="persuasion", task_category="easy")
+
+
+@needs_gold
+def test_gold_azzinax_the_purse_is_there_only_after_asking():
+    """Play test, 2026-12-31: the player finds out by trying that she also pays."""
+    adventure, state = gold_at("village")
+    purse = Intent(action="take", target_id="silver_pieces")
+    assert resolve_intent(state, adventure, "hero", purse, FixedDice([])).blocked is not None
+    assert "press her" not in adventure.location("village").description
+    _, state = ask_for_payment(adventure, state)
+    do(adventure, state, action="take", target_id="silver_pieces")
+
+
 @needs_gold
 def test_gold_azzinax_one_silver_in_the_fountain_opens_its_doors_and_leaves_seven():
     adventure, state = gold_at("village")
+    _, state = ask_for_payment(adventure, state)
     _, state = do(adventure, state, action="take", target_id="silver_pieces")
     assert str(state.party["hero"].coins) == "18 gp, 8 sp"
     state = state.model_copy(update={"party_location": "room3"})

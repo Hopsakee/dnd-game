@@ -4,6 +4,8 @@ win_condition:
   flag: ledger_returned
 items:
 # Wenna's reward: the potion, or 5 sp for a hero who asks to be paid; not both.
+# The silver is there only once asked for (challenges.yaml), and no text the
+# player reads says that asking works.
 - id: healing_potion
   name: Potion of Healing
   description: A small flask of red liquid Wenna offers.
@@ -16,13 +18,14 @@ items:
     not_flags: [took_pay]
 - id: wennas_pay
   name: Wenna's Silver
-  description: Five silver pieces Wenna pays instead, if the hero asks to be paid.
+  description: Five silver pieces from Wenna.
   location: yard
   coins:
     sp: 5
   on_take:
     set_flag: took_pay
   requires:
+    flags: [asked_for_pay]
     not_flags: [took_potion]
 - id: handaxe
   name: Rusty Handaxe

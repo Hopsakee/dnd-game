@@ -37,7 +37,10 @@ flag still wins: the last step, with `requires` on the steps before.
   holds. **A reward the hero chooses between** (coins now or an item
   instead): both items, each with `on_take` setting its own flag and
   `requires: {not_flags: [the other's flag]}`, so taking one makes the other
-  go. Example: Wenna's potion and silver in the test book's
+  go. **An offer the hero only gets by asking** ("if you press her, she
+  pays instead") is not there until he asks: add a challenge for the asking
+  (skill `challenges`) and put its flag in that item's `requires.flags`.
+  Example: Wenna's potion and silver in the test book's
   `stages/items.yaml`. A reward paid after the win changes nothing in play:
   leave it to the ending.
 - **A container is one thing** (a box holding coins and a gem). The

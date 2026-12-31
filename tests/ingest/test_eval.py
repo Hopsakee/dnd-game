@@ -24,7 +24,7 @@ def test_a_conversion_that_misses_the_talk_and_misjudges_the_stuck_door(gold):
     gold.edit("adventure.yaml", change)
     report = evaluate(gold.path, GOLD)
     checks, locks = report["checks"], report["locks"]
-    assert (checks.precision, checks.recall) == (1.0, 2 / 3)
+    assert (checks.precision, checks.recall) == (1.0, 3 / 4)
     assert checks.missing == ["CHA (persuasion) DC 15 at room3, after defeating 2"]
     assert (locks.precision, locks.recall) == (6 / 8, 6 / 8)
     assert locks.extra == ["3b: force DC 10", "c5c: force DC 10"]

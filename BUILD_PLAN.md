@@ -566,6 +566,8 @@ Decided by Jelle 2026-11-16: before M9, the engine gets the four gaps he named i
   - What a 1.00 does not cover: `eval` does not compare cells, `at`, directions, descriptions, attitudes, groups, the guardian, uses other than the win, or a guard's flags (only that an item has one). And the skills were written by a session that knew the gold; The Goblin Cave, with no gold anyone has read, stays the real test.
 - One live test (key narrated as lock-picking) failed once and passed on its rerun and in the next full run: the model is not deterministic, and nothing in this milestone touches it.
 
+**Play test of the new gold Azzinax (Jelle, 2026-12-31).** The village description and the item list gave away that Hye-young pays 8 sp if pressed. Rule: names and descriptions hold only what the player may know; an offer made on asking is a challenge whose flag the item `requires` (gold Azzinax, The Miller's Cellar, the converter's rules). DC 5 for the asking is our choice; the book gives none.
+
 ### M9 — Scaling to one player (The Goblin Cave)
 - An `adventure-ingest scale` stage: each encounter's difficulty for the party the book was written for, cut to one character's budget (fewer or weaker monsters), deterministically.
 - The obstacle check of `verify` covers the skills a party shares (Arcana, Thieves' Tools).
