@@ -1,5 +1,7 @@
 # solo-dm
 
+> **Work on this repo in: the box** <!-- workplace: box -->
+
 A solo Dungeons & Dragons 5e engine. Deterministic Python owns all game state and
 rules; a language model only interprets the player's words and narrates outcomes
 Python already decided. See [BUILD_PLAN.md](BUILD_PLAN.md) for the plan and
@@ -7,13 +9,16 @@ milestones.
 
 ## Status
 
-M2: the five-room adventure `core_five_rooms` plays in the terminal with a fake
-model (a keyword interpreter and plain narration; the real model arrives in M3):
+M1 to M8.5 are built: the engine, the web app and the converter for books. What
+the milestones added, oldest first:
+
+M2: the five-room adventure `core_five_rooms` plays in the terminal. With
+`--fake` it needs no model (a keyword interpreter and plain narration):
 
 ```bash
-uv run solo-dm play            # random dice
-uv run solo-dm play --seed 0   # reproducible game
-uv run solo-dm play --adventure scenarios/locked_door
+uv run solo-dm play --fake            # random dice
+uv run solo-dm play --fake --seed 0   # reproducible game
+uv run solo-dm play --fake --adventure scenarios/locked_door
 ```
 
 Try `go north`, `attack goblin`, `search`, `search goblin`, `take key`,
@@ -160,6 +165,13 @@ has a scenario in `adventures/scenarios/`. Books live in the private repo
 `extra_adventures: [../dnd-adventures]`, and in Docker `compose.yaml` mounts
 that clone, so on the Mac clone it next to `dnd-game` before
 `docker compose up`.
+
+M8: a book is converted by an agent in Claude Code
+(`plugins/adventure-converter/`), with `adventure-ingest` to extract, check,
+assemble, verify and score the result.
+
+M8.5: advantage and disadvantage, a condition that gives it, challenges, items
+and uses with a `requires` guard, and places inside a room (`within`).
 
 ## Commands
 
