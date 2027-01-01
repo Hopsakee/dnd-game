@@ -256,7 +256,7 @@ def handle_line(session: GameSession, services: WebServices, line: str) -> list:
     try:
         record = session.play_turn(services.actor_id, line)
     except LLMUnavailable as unavailable:
-        return [info(line, P(f"The model could not be reached ({unavailable}). "
+        return [info(line, P(f"No answer from the model ({unavailable}). "
                              "Nothing happened; try again.", cls="warn"))]
     entries = [turn_entry(record)]
     after = session.scene()

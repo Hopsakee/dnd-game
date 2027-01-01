@@ -24,7 +24,8 @@ SCENE = SceneContext(
 
 
 class FakeMessages:
-    def __init__(self, replies):
+    def __init__(self, replies, stop_reason="end_turn"):
+        self.stop_reason = stop_reason
         self.replies = list(replies)
         self.calls = []
 
@@ -35,7 +36,7 @@ class FakeMessages:
             content=[SimpleNamespace(type="thinking", thinking=""),
                      SimpleNamespace(type="text", text=text)],
             usage=SimpleNamespace(input_tokens=1000, output_tokens=100),
-            stop_reason="end_turn",
+            stop_reason=self.stop_reason,
         )
 
 
@@ -51,10 +52,10 @@ def test_interpret_returns_the_json_the_model_wrote(tmp_path):
     llm, messages, _ = _llm(tmp_path, ['{"action": "search"}'])
     assert llm.interpret("I search the room", SCENE) == {"action": "search"}
     request = messages.calls[0]
-    assert request["model"] == "claude-haiku-5-5"
+    assert request["model"] == "claude-sonnet-5-5"
     assert request["max_tokens"] == 2048
     assert request["output_config"] == {"effort": "low"}
-    assert "temperature" not in request  # Haiku 5.5 refuses a non-default one
+    assert "temperature" not in request  # Sonnet 5.5 refuses a non-default one
 
 
 def test_the_interpreter_prompt_carries_the_intent_schema_and_the_scene(tmp_path):
@@ -105,7 +106,7 @@ def test_every_call_is_logged_with_role_tokens_and_campaign(tmp_path):
     lines = [json.loads(line) for line in log.path.read_text().splitlines()]
     assert [(e["role"], e["input_tokens"], e["output_tokens"], e["campaign"]) for e in lines] == [
         ("interpreter", 1000, 100, "core@1"), ("narrator", 1000, 100, "core@1")]
-    assert llm.spent_usd == pytest.approx(2 * (1000 * 0.10 + 100 * 0.50) / 1_000_000)
+    assert llm.spent_usd == pytest.approx(2 * (1000 * 2.00 + 100 * 10.00) / 1_000_000)
 
 
 def test_the_daily_cap_stops_a_call_before_it_is_made(tmp_path):
@@ -184,3 +185,25 @@ def test_the_narrator_is_not_shown_initiative_rolls(tmp_path):
                 SCENE)
     sent = messages.calls[0]["messages"][0]["content"]
     assert '"turn_order"' in sent and "initiative" not in sent
+
+
+@pytest.mark.parametrize(("stop_reason", "why"), [("refusal", "declined"),
+                                                  ("max_tokens", "cut off")])
+def test_a_refused_or_cut_off_reply_counts_as_none_and_is_still_paid(tmp_path, stop_reason, why):
+    from solo_dm.infrastructure.llm.anthropic_llm import LLMUnavailable
+
+    llm, messages, _ = _llm(tmp_path, ["<narration>You"])
+    messages.stop_reason = stop_reason
+    with pytest.raises(LLMUnavailable, match=why):
+        llm._call("narrator", "anything")
+    assert llm.spent_usd > 0
+
+
+def test_json_after_an_explanation_is_accepted(tmp_path):
+    # Sonnet explains itself first now and then (seen live, 2027-01-01).
+    reply = 'The ring {already carried} is in the pack.\n\n{"action": "look", "approach": "stow"}'
+    llm, _, _ = _llm(tmp_path, [reply])
+    assert llm.interpret("stow the ring", SCENE) == {"action": "look", "approach": "stow"}
+
+    llm, _, _ = _llm(tmp_path, [reply + ' Not {"target_id": "door"}.'])
+    assert llm.interpret("stow the ring", SCENE) == {"action": "look", "approach": "stow"}

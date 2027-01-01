@@ -25,8 +25,8 @@ PROMPTS = Path(__file__).parent / "prompts"
 # Next-door smells and sounds go to the narrator only on turns about perceiving;
 # otherwise it repeats them every turn (play-test flag 8, 2026-11-13).
 SENSING_ACTIONS = {"move", "look", "search"}
-FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
 NARRATION = re.compile(r"<narration>(.*?)</narration>", re.DOTALL)
+UNUSABLE = {"refusal": "the model declined to answer", "max_tokens": "the reply was cut off"}
 
 
 def interpreter_prompt() -> str:
@@ -103,6 +103,8 @@ class AnthropicLLM(LLMPort):
             role, model, response.usage.input_tokens, response.usage.output_tokens,
             campaign=self.campaign,
         )
+        if response.stop_reason in UNUSABLE:  # an empty or cut-off reply
+            raise LLMUnavailable(UNUSABLE[response.stop_reason])
         return "".join(b.text for b in response.content if b.type == "text")
 
 
@@ -114,15 +116,20 @@ def _narration(text: str) -> str:
 
 
 def _parse_intent(text: str) -> dict[str, Any]:
-    text = text.strip()
-    fenced = FENCE.match(text)
-    if fenced:
-        text = fenced.group(1)
-    try:
-        parsed = json.loads(text)
-    except json.JSONDecodeError:
-        parsed = None
-    if not isinstance(parsed, dict):
+    """The last JSON object with an action in the reply (else the last object): a
+    model may fence it, or explain itself first though asked not to."""
+    decoder = json.JSONDecoder()
+    found, end = {}, 0
+    for brace in re.finditer(r"{", text):
+        if brace.start() < end:  # inside the object already found
+            continue
+        try:
+            parsed, end = decoder.raw_decode(text, brace.start())
+        except json.JSONDecodeError:
+            continue
+        if "action" in parsed or "action" not in found:
+            found = parsed
+    if not found:
         # Core's validation rejects this key and retries with the error.
-        return {"reply_was_not_a_json_object": text[:200]}
-    return parsed
+        return {"reply_was_not_a_json_object": text.strip()[:200]}
+    return found

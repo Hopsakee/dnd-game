@@ -6,9 +6,9 @@ from solo_dm.infrastructure.settings import load_settings
 ROOT = Path(__file__).parent.parent.parent
 
 
-def test_repo_settings_use_haiku_and_hold_no_key():
+def test_repo_settings_use_sonnet_and_hold_no_key():
     settings = load_settings(ROOT)
-    assert (settings.llm.provider, settings.llm.model) == ("anthropic", "claude-haiku-5-5")
+    assert (settings.llm.provider, settings.llm.model) == ("anthropic", "claude-sonnet-5-5")
     assert settings.paths.srd == ROOT / "srd"
     assert settings.api_key is None
 
@@ -30,7 +30,7 @@ def test_no_env_file_is_tracked_by_git():
 
 def test_each_role_has_its_own_budget_and_may_override_the_model():
     llm = load_settings(ROOT).llm
-    assert llm.model_for("interpreter") == "claude-haiku-5-5"
+    assert llm.model_for("interpreter") == "claude-sonnet-5-5"
     assert llm.interpreter.effort == "low" and llm.narrator.max_tokens >= 1024
 
 

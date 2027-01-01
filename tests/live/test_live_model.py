@@ -3,7 +3,7 @@ uses (in the box: the credential broker). Run only on request:
 
     uv run pytest -m live
 
-Each run costs a fraction of a cent with Haiku; calls are logged under the
+Each run costs a few cents with Sonnet; calls are logged under the
 campaign 'live-tests', so `uv run solo-dm cost` shows them."""
 
 import os

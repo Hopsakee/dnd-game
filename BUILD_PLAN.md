@@ -31,7 +31,7 @@ Working project name: `solo_dm` (rename freely before the first commit).
 | Narration language | English (all data, code and prompts in English too) |
 | Host | A Docker container, reachable from the phone only over Tailscale (a Tailscale sidecar container; no public hosting). Runs on the Mac mini under OrbStack; the same image moves unchanged to NixOS (planned for the Mac mini) or a server. Decided by Jelle 2026-11-14: Linux everywhere, and Tailscale rather than Caddy + Authelia because the app spends on a company Claude API key. Supersedes "runs locally on the Mac mini" (2026-11-10). |
 | Development | Built by Claude Code in Jelle's box (container on the Mac mini), in a GitHub repo cloned with `ensure-repo`; changes land as PRs via `open-pr`. Where the game runs for phone play: see Host (decided at M6). |
-| Model while building | **Claude Haiku 5.5** (`claude-haiku-5-5`) via the Anthropic API, for both interpreter and narrator. If narration reads flat, try Sonnet 5.5 for the narrator only: a settings change, judged in play. |
+| Model while building | **Claude Sonnet 5.5** (`claude-sonnet-5-5`) via the Anthropic API, for both interpreter and narrator. Decided by Jelle 2027-01-01: Haiku is not strong enough (supersedes Haiku 5.5). A turn costs about $0.015 (measured 2027-01-01); cost is looked at again only if it hurts. |
 | Model fallback | If budget becomes a concern: Mistral (preferred) or a router such as OpenRouter. Switching must be a config change plus one adapter class. |
 | Interface order | Terminal harness first (development + tests), web app as later milestone |
 | Web framework | **FastHTML** (HTMX-based), mobile-first |
@@ -43,7 +43,7 @@ Working project name: `solo_dm` (rename freely before the first commit).
 | Multiplayer | Future goal: up to 5 players. v1 is solo, but party, `actor_id` and turn order are built in from M1 (see 3.4). Multiplayer features themselves come later (see 9). |
 | Architecture guide | `solo-python-architecture-guide.md` applies for layering, ports, Pydantic-in-core and testing. Its deployment sections (Caddy, Authelia, Granian, `X-Forwarded-User`) do **not** apply: this app runs as one container behind a Tailscale sidecar, with no login of its own. |
 | Character at 0 HP | v1: the character is **defeated** and the adventure is lost. No death saving throws, no unconscious state. Revisit when party members exist (someone could then stabilise you). |
-| Monster behaviour | Decided by Python, never by the model. v1: a hostile creature attacks a random conscious party member in reach; it never flees. Richer tactics grow by evidence. |
+| Monster behaviour | Decided by Python, never by the model. v1: a hostile creature attacks a random conscious party member in reach; it never flees. Wanted (Jelle, 2027-01-01): behaviour by rules, still deterministic (nearest enemy, distance, as Gloomhaven does); the design is open. |
 
 ---
 
@@ -205,14 +205,14 @@ The scene context sent to the interpreter lists valid ids, so the model picks fr
 
 ### 3.9 LLM adapter and cost control
 
-- Provider, model name, base URL, and max tokens and effort per role (interpreter, narrator) come from `settings.yaml`. No temperature: Haiku 5.5 refuses a non-default one (changed in M3, 2026-11-12).
+- Provider, model name, base URL, and max tokens and effort per role (interpreter, narrator) come from `settings.yaml`. No temperature: the current models refuse a non-default one (changed in M3, 2026-11-12).
 - **Where the key lives.** Development runs in Jelle's box, which may hold no third-party key. There the adapter calls the Anthropic API through the host's credential broker, which adds the key; `settings.yaml` sets the broker's base URL and no key. Outside the box (e.g. on the Mac mini) the same adapter calls `api.anthropic.com` directly with the key from `.env.solo_dm`. One adapter, two settings; no code path differs.
 - Keep prompts provider-neutral; validate structured output with our own Pydantic schema rather than relying on provider-specific features.
 - Log every call to a local file: timestamp, role (interpreter/narrator), model, input tokens, output tokens, estimated cost.
 - `uv run solo-dm cost` prints spend per day and per campaign.
 - Optional hard limit in settings: refuse new model calls above a daily cost cap.
 
-**Known risk, not solved up front:** the narrator may invent state ("the goblin flees", "you find a second key"). The narrator gets only the decided outcome and perceivable facts, which limits this. Jelle flags bad narrations with a built-in `flag <note>` command (stored on the turn); build an automated check only if flags show a pattern.
+**Known risk, not solved up front:** the narrator may invent state ("the goblin flees", "you find a second key"). The narrator gets only the decided outcome and perceivable facts, which limits this. Jelle flags bad narrations with a built-in `flag <note>` command (stored on the turn) and, wanted since 2027-01-01, a button in the web app; build an automated check only if flags show a pattern.
 
 ---
 
@@ -283,7 +283,7 @@ locations:
       - {id: storeroom_to_crypt, to: crypt, direction: down, hidden: {dc: 13}}
 ```
 
-- An item has exactly one of `location` and `carried_by` (an entity id). A carried item cannot be hidden.
+- An item has exactly one of `location` and `carried_by` (an entity id). A carried item cannot be hidden yet (wanted: spotting a hidden knife before it is drawn).
 - `hidden: {dc: N}` on an item or exit keeps it out of the scene context until found:
   - **Passive:** on entering a location (and at the start), the party member with the best passive Perception (10 + WIS modifier + proficiency bonus if proficient in Perception) finds every hidden thing there whose DC it meets. No roll.
   - **Active:** the `search` action without a target is one Wisdom (Perception) check; it finds every unfound hidden thing in the location whose DC the total meets. It can be retried, each try a turn. With nothing hidden it still rolls, so a search never reveals that a room is empty.
@@ -329,7 +329,7 @@ Three levels:
 
 1. **Unit tests (core):** rules, `apply_event`, turn resolution, DC calculation, adventure validation. Seeded dice. No I/O. Milliseconds.
 2. **Scripted playthroughs:** run a full adventure through the terminal harness using `FakeLLM` (scripted intents, placeholder narration) and `SeededDice`. Assert on the final state and key events. Free and fast.
-3. **Live tests:** a small set against the real model (Haiku), checking that typical player inputs produce valid intents. Run only via `uv run pytest -m live`, never automatically.
+3. **Live tests:** a small set against the real model (Sonnet), checking that typical player inputs produce valid intents. Run only via `uv run pytest -m live`, never automatically.
 
 Rules:
 
@@ -358,7 +358,7 @@ Rules:
 
 ## 8. Milestones
 
-Each milestone ends with tests passing and something Jelle can actually try. Stop after each milestone and report: what was built, how to try it, what was verified, and open questions.
+Each milestone ends with tests passing. Decided by Jelle 2027-01-01: build the remaining milestones in one go, without waiting for a play test after each one; Jelle plays once, at the end, and what needs changing comes out of that. A "Jelle plays" line in a "Done when" is part of that one play test. What still waits for Jelle: converting a book the way M8 describes it, The Goblin Cave included (so M8.6 "Done when" 3 and M9), until the question of spoilers is decided (see M8). Everything else goes on. Still report per milestone: what was built, how to try it, what was verified, and open questions.
 
 ### M1 — Core skeleton
 - Project setup: uv, pytest, a `solo-dm` console script (`[project.scripts]`), import-linter contracts, settings loading, `.env` handling.
@@ -393,14 +393,14 @@ Added 2026-11-11 from Jelle's first play test ("I immediately see everything in 
 Out of scope: traps, secret-door mechanisms, hidden creatures and Stealth, time cost of searching, a separate Investigation rule.
 
 ### M3 — Real model
-- `AnthropicLLM` adapter (Haiku) for interpreter and narrator; prompts in their own files.
+- `AnthropicLLM` adapter (the model: section 2) for interpreter and narrator; prompts in their own files.
 - Intent validation with one retry, then a clarifying question.
 - Ability-check fallback with Python-set DC.
 - Narrator prompt: never state the DC of a search (Perception) check; it would tell whether anything is hidden (M2.5).
 - Cost logging and `uv run solo-dm cost`.
 - Live tests (`uv run pytest -m live`).
 
-**Done when:** Jelle can play `core_five_rooms` end to end with Haiku in the terminal; cost per session is visible; live tests pass.
+**Done when:** Jelle can play `core_five_rooms` end to end with the real model in the terminal; cost per session is visible; live tests pass.
 
 ### M4 — Persistence
 - `SQLiteCampaignStore`: campaign creation (frozen adventure copy), events, turns, snapshots.
@@ -441,21 +441,19 @@ The gold adventure: `revenge_of_azzinax/` in the private repo `dnd-adventures` (
 
 **Done when:** Jelle plays the gold Azzinax adventure to the end on his phone, and each new mechanic has a scenario with a scripted playthrough.
 
-**After the first phone play test (Jelle, 2026-11-14).** Fixed in M7: freeing Min-soo could not be won (the check fired only for DEX and the interpreter could not see it; now a challenge with a goal), the narrator's memory (last three turns; creature activity out of room descriptions), talking to the guardian, the Runt joining the fight (`group`), the hero's own purse, leaked planning (`<narration>` tags), no initiative in the narration. Deferred by Jelle until after M7, built in Goal E (2026-11-15):
-- Money as amounts (8 sp, spend 1) instead of purses as items. *Built:* `Coins` per denomination on the character (the Fighter starts with 18 gp); an item with `coins` is money, taken into the purse; a location's `uses` can `pay` coins, cheapest first; the party's money is the pack item `coins`. Scenario `coin_purse`.
-- Choosing a weapon (wield a carried one); weapon stats for found weapons, and the Cursed Warhammer's -1d4. *Built:* an item with `weapon` stats joins the weapons when taken; the `wield` action; `damage_penalty` dice are subtracted from each hit. Wielding takes the turn in a fight. Scenario `cursed_hammer`.
-- Doors on the map; the book's own player map, revealed as the party explores (needs room outlines in `map.yaml`). *Built:* `door: true` on exits, a door mark on the node map (filled while shut); `map.yaml` takes `player_image`, `cell_px` and `cells` per location, and the web map shows the image clipped to the discovered locations and the openings out of them, the node map folded under it. The clip is client-side: the image address shows the whole map (no image library in the box to crop it). Scenario `player_map`, image drawn by `scripts/draw_player_map_scenario.py`.
-- Still open from M7: hidden creatures (the Runt in the shadows, the goblin behind the statue), checks with preconditions or costs (the platform after Azzinax, the fall, DC 5 after a failure), the mushrooms' condition.
+Play test results: `TEST_RESULTS.md`, M7. Still open from M7: hidden creatures (the Runt in the shadows, the goblin behind the statue).
 
 **Where adventures live (Jelle, 2026-11-14): game and adventure data in separate repos.**
 - `dnd-game` (this repo): the engine, web app, ingestion application and tests, plus only the data the tests check the engine with: `core_five_rooms`, the scenarios, their lore, and M8's own small test book.
 - `Hopsakee/dnd-adventures` (private, no code): converted books with their gold versions, lore that belongs to a book, and the ingest work folders with the manual model answers. Changed through PRs like this repo.
-- The source books (PDFs, maps, zips) stay on Drive: large, unchanging, backed up to the NAS. In the box: `~/transport/dndgame/`.
+- The source books (PDFs, maps, zips) stay on Drive: large, unchanging, backed up to the NAS. In the box: `~/transport/dndgame/`. Open (Jelle, 2027-01-01): the transport folder is for temporary files; a private GitHub repo or a mount of its own instead.
 - The game reads adventures from both places: `settings.yaml` gets a second adventures path, and `compose.yaml` mounts a clone of `dnd-adventures` read-only, so no image contains a copyrighted adventure.
 - Supersedes "a gitignored `adventures/private/`" (2026-11-13).
 
 ### M8 — Ingestion: a converter agent in Claude Code
 Decided by Jelle 2026-11-14 (supersedes the same day's "separate application" with model steps run by hand or through the API). Converting a book is judgement, not extraction: what is a challenge and what is its goal, which door seals from which side, who belongs to which group. Those were the Azzinax errors, and a stronger model alone would not have caught them; a question to Jelle would. Jelle converts at most four books a year, so half an hour of steering per book is cheaper than a pipeline, and a flaw is fixed by adding a rule or example to one skill. It runs on his subscription (Fable or Opus), in Claude Code, later Cowork.
+
+**Open (Jelle, 2027-01-01): he plays these books, so the conversion must not show him their secrets, its questions included.** Steering and checking by Jelle, as described here, does that. To be decided before the next conversion.
 
 - **An agent, run as the session itself.** `plugins/adventure-converter/` in this repo is a Claude Code plugin: one agent (`adventure-converter`) plus one skill per domain. Jelle starts Claude Code *as* the agent (`claude --agent …`; the exact command, with the plugin, is verified and written in the README in M8), so it can ask him whenever it is unsure. A sub-agent cannot ask the user anything, so sub-agents are only for heavy, self-contained reading (the map image, a page of stat blocks), and return a draft file plus a list of questions the agent puts to Jelle.
 - **The agent's context:** the adventure schema (generated from the Pydantic models, never retyped), the SRD 5.2 monsters and items in `srd/`, the map convention below, and the gold Azzinax only as a description of what good looks like (no book text in this repo).
@@ -495,23 +493,7 @@ Decided by Jelle 2026-11-14 (supersedes the same day's "separate application" wi
 - `pymupdf4llm` is in the dependency group `ingest` (a default group); the Dockerfile exports with `--no-default-groups`, so the game's image stays without it.
 - The plugin `plugins/adventure-converter/`; start command verified with Claude Code 2.1.325 (`claude --plugin-dir … --agent adventure-converter:adventure-converter`, the plugin prefix is needed), see its README.
 
-**Findings (2026-11-15).**
-- `verify` on the engine's own scenarios: `core_five_rooms`, `coin_purse`, `fountain_and_potion`, `locked_door` and `stuck_door` lock only the side the hero comes from. Harmless there (the far side is reached only through that door) and they are engine fixtures, not conversions, so the rule stays strict and the scenarios stay as they are.
-- **Trial conversion of Azzinax** (`dnd-adventures/ingest/revenge_of_azzinax/`): headless, `claude -p` with the plugin and agent, Opus 5.5, about 8 minutes, 70 turns, $2.35 at list price. All checks and `verify` pass. Eval against the gold: recall 1.00 on every field except items (0.88: the book lets Hye-young pay with the potion *or* 8 sp, and the gold has both) and map openings (0.93: the off-map openings lettered the other way round). 12 questions with their guesses in `questions.md`. The transcript shows it never opened the gold or this plan before `eval`.
-  - A first run scored the same, but the skills then held examples taken from the gold Azzinax (an activity, a challenge's id and goal, the fountain): hints at the answer key. The examples now come from the test book only, and the second run is the one kept. **Rule: examples in the skills come from `evals/`, never from a gold of a bought book.**
-  - Lesson added to the `map` skill: off-map openings are lettered clockwise by direction, like a room's.
-  - The headless start needs `--add-dir ../dnd-game <book folder>`; without it, listing those folders is refused (the first run worked around it).
-  - An agent alone cannot test the eval's honesty: Azzinax is the only book with a gold, and the agent that built the skills had read it. Jelle's own conversion of a second book (The Goblin Cave) is the real test.
-- **Jelle's answers to the trial's 12 questions (2026-11-16).** Eight guesses stand. The rest:
-  - Three questions asked what the book answers (who starts the fight, Hye-young's payment, the platform); the engine could not hold the answer, so the agent asked instead. Rule now in the agent: the book is clear but the engine cannot hold it is not a question but an "Engine gaps" line (the section is renamed from "Simplified").
-  - A door locked on one side is locked on both, without asking, unless the book explains why it opens from one side only. Now in `items-locks-hazards`.
-  - The win is bringing Min-soo home (C): that is what Hye-young asked, and the reward is paid there. Rule now in the agent: the win is where the hook ends. The gold sets the win on the platform; it changes when the engine can hold "back home after freeing him".
-  - The catwalk chest is not hidden but out of sight: one chest holding the agate and 7 gp, in plain view once the hero climbs the rope (DC 10 Athletics). Jelle's suggestion: the catwalk as a place of its own, reached by the rope. Rules now in `items-locks-hazards` (out of sight is not `hidden`; a container is one thing).
-  - The mushroom gas: do what the book says, so the engine needs advantage and disadvantage; never invent damage. The platform: DC 10 Acrobatics, a 10 ft fall on failure, DC 5 for every retry, as the book has it.
-  - On the whole "Simplified" list: "possible, but in the final game we really don't want to need this." Simplifications are engine work to do, not a state to accept.
-- **Engine gaps from the trial.** The four Jelle named go in M8.5 (below); the rest wait until after M9: containers (the catwalk chest holding the agate and 7 gp); hidden creatures and surprise (the Runt, the goblin behind the statue); ranged attacks, Nimble Escape, Pack Tactics; magic item effects (Ring of Safety +1 saves); an ally who advises, gives a short rest and fights (Spiritus); short and long rests; creatures that arrive on a trigger (room 1's extra goblins).
-- Not built: reading Fantasy Grounds XML in `extract` (no book in the queue needs it before Skyhorn).
-- `claude plugin validate --strict` passes; the plugin-directory notes (no LICENSE, no icon) matter only for publishing it.
+Findings and the trial conversion: `TEST_RESULTS.md`, M8. Rules that follow from them: examples in the skills come from `evals/`, never from a gold of a bought book; a thing the book says clearly but the engine cannot hold is an "Engine gaps" line, not a question. Engine gaps still open, for after M9: containers; hidden creatures and surprise; ranged attacks, Nimble Escape, Pack Tactics; magic item effects; an ally who advises, gives a short rest and fights; short and long rests; creatures that arrive on a trigger.
 
 **After M8: domains the engine cannot hold yet (Jelle, 2026-11-14).** Each needs the engine first (a schema field, the narrator or rules using it, a test), then its converter skill. Suggested order:
 1. **Story and style:** the arc, tone and setting, as a brief the narrator writes in. Changes how every game feels.
@@ -520,7 +502,7 @@ Decided by Jelle 2026-11-14 (supersedes the same day's "separate application" wi
 4. **Images:** pictures from the book or generated, shown at the right moment.
 
 ### M8.5 — The book as written: four engine gaps
-Decided by Jelle 2026-11-16: before M9, the engine gets the four gaps he named in his answers to the Azzinax trial, so the gold Azzinax follows the book there instead of simplifying it ("in the final game we really don't want to need this"). The other gaps wait until after M9 (M8 findings). Each one is built as in M7: the schema field, the rules using it, a scenario with a scripted playthrough.
+Decided by Jelle 2026-11-16: before M9, the engine gets the four gaps he named in his answers to the Azzinax trial, so the gold Azzinax follows the book there instead of simplifying it ("in the final game we really don't want to need this"). The other gaps wait until after M9 (see M8). Each one is built as in M7: the schema field, the rules using it, a scenario with a scripted playthrough.
 
 **1. Advantage and disadvantage, and a condition that gives it** (the mushroom gas).
 - Every d20 (attack, check, save) goes through one roll function: with advantage or disadvantage it rolls two and keeps the higher or the lower; both at once cancel (SRD 5.2). The roll event carries both dice, so the log and the narration show them.
@@ -558,16 +540,10 @@ Decided by Jelle 2026-11-16: before M9, the engine gets the four gaps he named i
 - The Miller's Cellar has one of each: flour dust, the loft up a rotten ladder, Wenna's potion or 5 sp, Grist talking only once the goblins are dead, the win on coming back to the yard. Its map now has a page of its own (the longer text had put 120 words on it, and `extract` rightly stopped calling it a picture page).
 - The gold Azzinax (dnd-adventures PR): the gas, the platform and the catwalk as places inside their rooms, Hye-young's potion or purse, the win on bringing Min-soo home. `verify` passes.
 
-**Findings (2026-11-16).**
-- Before M8.5 a challenge's flag never opened a door locked on that flag: only uses did. The test book's millstone would not have opened the bolted door in play. A challenge now sets its flag the way a use does, so doors open, and the win follows.
-- Not built as planned: "an attempt is blocked with the reason" while a requirement fails. The models do not see a goal that is not open, so they cannot aim at it; an attempt is an ordinary fallback roll that changes nothing (seen in the `ledge_leap` playthrough).
-- **Trial conversion of Azzinax with the M8.5 skills** (headless, Opus, about 7 minutes, 58 turns, $2.21): all checks and `verify` pass; eval 1.00 precision and recall on all 12 fields. Before `eval` it read only the book, the test book's stages, the SRD and the schemas. 6 questions (was 12): three the book leaves open (the off-map places, the baboon and claw numbers, the stuck-door DCs) and three that only confirm what the book says (the platform needs only Azzinax, a failed rope climb costs nothing, reaching Min-soo frees him). Rule added to the agent: a guess that is just the book is a note, not a question; not yet tried in a run.
-  - A run before it was thrown away: the book's folder given to `--add-dir` was `~/transport/dndgame/`, which also holds `azzinax_openings.md`, a checklist of the gold's door pairs, and the run read its first 20 lines. The plugin README now says the folder must hold only the book.
-  - What a 1.00 does not cover: `eval` does not compare cells, `at`, directions, descriptions, attitudes, groups, the guardian, uses other than the win, or a guard's flags (only that an item has one). And the skills were written by a session that knew the gold; The Goblin Cave, with no gold anyone has read, stays the real test.
-- One live test (key narrated as lock-picking) failed once and passed on its rerun and in the next full run: the model is not deterministic, and nothing in this milestone touches it.
+Findings: `TEST_RESULTS.md`, M8.5.
 
 ### M8.6 — Read aloud, earned, never told
-Decided by Jelle 2026-12-31, before M9. In the play test of the gold Azzinax the village text and the item list gave away that Hye-young pays 8 sp if pressed. The fix must work for any secret in any book, not for coins.
+Decided by Jelle 2026-12-31, before M9. The design is not settled: Jelle has open points (2027-01-01, in Beads). In the play test of the gold Azzinax the village text and the item list gave away that Hye-young pays 8 sp if pressed. The fix must work for any secret in any book, not just for coins.
 
 **The rule.** Everything in a book is one of three kinds:
 
@@ -577,7 +553,7 @@ Decided by Jelle 2026-12-31, before M9. In the play test of the gold Azzinax the
 | Earned | after the action that earns it: talking, searching, examining, passing a check | `reveals` on a challenge, or a guard (`requires`) on an item or use |
 | Never told | never; it only steers the game | numbers and behaviour the engine uses (DCs, attitudes, stat blocks) |
 
-**Python guards the earned text.** The interpreter matches the player's words to something that can be attempted here. Python decides whether that earns it, and only then does the text leave the adventure data.
+**Python guards the earned text.** The interpreter is a model: it reads the player's words, in any phrasing, and says which goal they aim at and by what kind of action. No word lists. Python then rolls a check where the book sets one, and only then does the text leave the adventure data. Open (Jelle, 2027-01-01): an approach the book did not foresee, such as a sad story that might still move someone to give money.
 
 **Engine.**
 - One model, the challenge, carries all earned things. `ability` becomes optional. Without a roll the challenge says which action earns it (`by`: talk, search or examine), and Python checks the action. With a roll, any attempt counts, as now. A challenge as target is resolved before the rules for the action (today `talk` and `search` aimed at one are blocked).
@@ -590,7 +566,7 @@ Decided by Jelle 2026-12-31, before M9. In the play test of the gold Azzinax the
 **Converter, test book and gold.**
 - The converter sorts each piece of book text into the three kinds. Boxed read-aloud text, where the book has it, is the first kind. Text for the game master with a condition ("if asked", "if pressed", "on a success") is earned. Lore holds only what anyone may know. When it cannot tell, it asks.
 - `verify` rejects a DC in player-visible text.
-- `adventure-ingest` generates a list of all three kinds from the adventure, for Jelle to check: each earned piece and how it is earned, and all text shown without earning it. A secret left in a description is found there. The list holds book text, so it stays with the adventure, out of this repo.
+- The sorting is checked without Jelle reading it, since he plays these adventures. How is open; his point: a book's layout already separates what the game master tells from what he keeps, so this should not need a person.
 - The Miller's Cellar gets an example of earned text and of a person to talk to. The gold Azzinax (a dnd-adventures PR) follows the rule, without the DC 5 for asking about payment.
 
 **Limit.** A model judges whether the player's words match a goal, so a vague question can earn a secret.
@@ -598,8 +574,8 @@ Decided by Jelle 2026-12-31, before M9. In the play test of the gold Azzinax the
 **Done when:**
 1. A scripted playthrough shows that no earned text reaches the narrator or the player before its action.
 2. With the real model, asking in your own words earns it, from a person and from a monster; prying without the action gets nothing.
-3. The converter has sorted Azzinax and The Goblin Cave, and Jelle has checked both lists.
-4. Jelle plays the village of the gold Azzinax on his phone.
+3. The converter has sorted Azzinax and The Goblin Cave, checked in the way still to be decided.
+4. Jelle finds no given-away secret in the final play test (section 8).
 
 ### M9 — Scaling to one player (The Goblin Cave)
 - An `adventure-ingest scale` stage: each encounter's difficulty for the party the book was written for, cut to one character's budget (fewer or weaker monsters), deterministically.
@@ -621,25 +597,7 @@ All three are in `~/transport/dndgame/` in the box. Like Skyhorn, converted adve
 
 **Scaling to one player: shrink the fights when converting (Jelle, 2026-11-14).** Of the three options considered, this one: the conversion computes each encounter's difficulty for the party the book was written for and cuts it to one character's budget (fewer or weaker monsters). It is deterministic, so evals can check it, and the adventure text stays as written. Not chosen for now: Python-run companions (keeps the encounters, more engine work, a step towards multiplayer) and a stronger hero (bends 5e). Scaling is more than combat: the conversion must also check that one Fighter can solve every obstacle (skills a party would share, such as Arcana or Thieves' Tools), alone or through the ability-check fallback. Open: whether SRD 5.2 contains the per-character XP budget table (the 2024 DMG has one); check before relying on it.
 
-**Revenge of Azzinax: what extraction gave (2026-11-14, `pymupdf4llm`, 8 pages, 1,367 words).**
-- Text: a hook (a village, an old woman, a kidnapped grandson), a forest encounter (2 baboons), and a dungeon guide table: 9 rooms and 8 corridor features (a, c, e, i, m, n, r, s). The goal is clear: defeat Azzinax in room 4 and free Min-soo.
-- **The connections are only on the map.** Room entries say which wall and what kind of door, but mostly not where they lead (only "leads to room #5" and the like for a few). The graph comes from the map image (`Lair of Azzinax 01`, 1751×2251 PNG, grid). The gold standard is drawn by hand; automatic extraction from map images is a separate question.
-- **The stat blocks are images.** Page 6 (Azzinax, Goblin Runt, Modified Goblin, Spiritus Magehunter) extracts as an empty heading. They need a vision model or hand entry. An eval case: the extracted text must not silently miss a page of stat blocks.
-- Monsters: baboons and crawling claws (Monster Manual; whether they are in SRD 5.2 is not checked), plus four homebrew stat blocks.
-
-**Engine gaps Azzinax exposes** (engine as of M6). What the engine gets and what the conversion simplifies away is decided in M7 above:
-- Traps and hazards with saving throws (falling rocks DEX 15, poison mushrooms CON 15, a spike pit). The engine has no saving throws and no traps.
-- Conditions: disadvantage on the next roll.
-- Ranged attacks (shortbows, darts). Combat is melee only.
-- Stuck doors to force (a STR check); the schema has locks with a key or a pick DC, not "stuck".
-- A puzzle: a coin tossed into the fountain opens all doors of room 3. There is no currency, and "use this item here" does not unlock exits.
-- An ally, Spiritus Magehunter: gives advice, restores the hero to full HP once at 0 HP, and fights in the final battle. Also an answer to the harsh solo fights seen in the M6 play test (one goblin fight in seven is lost, 2,000 runs).
-- Consumables and rests: a healing potion (2d4+2); a short or long rest after the baboons.
-- Magic items with an effect: Ring of Safety (+1 saving throws), Cursed Warhammer (-1d4 damage).
-- Talking before a fight: Azzinax talks first; the Goblin Runt ambushes if the hero turns hostile.
-- A check with a precondition and a cost: after Azzinax is dead, Acrobatics DC 10 to reach the platform, or fall 10 feet.
-- Money as a reward (sp, gp, gems).
-- Places outside the dungeon: the village and the forest path.
+What extracting Revenge of Azzinax gave, and the engine gaps it exposed: `TEST_RESULTS.md`.
 
 **First test book (Jelle, 2026-11-13): The Secrets of Skyhorn Lighthouse** (Arcane Library; 5th level, party of 4-5).
 - Where: `~/transport/dndgame/1060290-The_Secrets_of_Skyhorn_Lighhouse_V8-1.zip` in the box (PDF, print-friendly PDF, maps, combat cards, a Fantasy Grounds `.mod`).
@@ -668,7 +626,7 @@ All three are in `~/transport/dndgame/` in the box. Like Skyhorn, converted adve
 
 ## 10. How to work
 
-- Build one milestone at a time, in order. Don't start the next one before the current one is verified.
+- Build one milestone at a time, in order. Don't start the next one before the current one is verified by tests and evals; don't wait for Jelle's play test (section 8).
 - Within a milestone, write tests alongside the code. Prefer small commits with clear messages.
 - If something in this plan turns out wrong or ambiguous while building, stop and describe the problem and options rather than silently deviating.
 - Ask before anything irreversible (deleting data, rewriting git history, changing the event format after campaigns exist).
@@ -698,7 +656,6 @@ Prices per million tokens, input / output (2026-11): Fable 5.2 $8 / $40, Opus 5.
 |---|---|---|
 | **Opus 5.5** (default) | All building and design in M1–M9: code, tests, prompts, debugging, planning the next milestone. | — |
 | **Fable 5.2** | Hard, high-stakes thinking where a wrong call is expensive: designing the M8 converter and its evals; running the converter agent on a book; a bug or design problem Opus has failed at twice. Switch for that task, then switch back. | Routine milestone work: twice the price of Opus for no visible gain. |
-| **Sonnet 5.5** | Mechanical, well-specified work inside a team: transcribing SRD stat blocks into YAML, drafting scenario adventures and lore files against a fixed schema, M8 sub-agents that read one map or one page of stat blocks. | Architecture, the core models, anything that sets a pattern others follow. |
-| **Haiku 5.5** | The game's runtime model (interpreter and narrator, see section 2). | Building the game. |
+| **Sonnet 5.5** | The game's runtime model (section 2). While building: mechanical, well-specified work inside a team: transcribing SRD stat blocks into YAML, drafting scenario adventures and lore files against a fixed schema, M8 sub-agents that read one map or one page of stat blocks. | While building: architecture, the core models, anything that sets a pattern others follow. |
 
 Rule of thumb: the model that *decides* is Opus (Fable when stuck); the model that *fills in* against a validator can be Sonnet.
