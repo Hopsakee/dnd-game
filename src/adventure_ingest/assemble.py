@@ -37,12 +37,16 @@ def assemble(folder: Path) -> list[str]:
                 for e in invalid.errors()]
     (folder / "adventure.yaml").write_text(
         "# Assembled by `adventure-ingest assemble` from the stage files next to it.\n"
-        + yaml.safe_dump(data, sort_keys=False, width=88, allow_unicode=True))
+        + dump_yaml(data))
     return []
 
 
 def load_yaml(path: Path):
     return yaml.safe_load(path.read_text())
+
+
+def dump_yaml(data) -> str:
+    return yaml.safe_dump(data, sort_keys=False, width=88, allow_unicode=True)
 
 
 def load_stage(folder: Path, name: str):

@@ -35,6 +35,9 @@ Example: `../dnd-game/evals/millers_cellar/stages/map.yaml` and
 - **kind:** `door` (any door, also a locked, stuck or secret one), `archway`
   (an open doorway or a corridor ending in a room), `junction` (corridor meets
   corridor), `outside` (the way out of the map).
+- **A passage that runs off the map's edge** is an `outside` opening of the corridor
+  it joins: no corridor of its own, and it does not cut that corridor. Lesson from
+  the Azzinax trial of 2027-01-01, where it renumbered every later corridor.
 - **direction** is the button the player sees. Rooms: the wall the opening is
   in; two openings on one wall: the one nearer a corner takes that corner's
   diagonal (`northwest`). Corridors: the way towards that end; unique within
@@ -54,7 +57,7 @@ set `player_image` to its file name and `cell_px` to one grid cell in pixels,
 and give every room and corridor its `cells`: rectangles
 `[first column, first row, last column, last row]` of floor cells, counted
 from 0 at the top left. Every floor cell belongs to exactly one location; door
-cells are not floor. The image files are not committed: name them only.
+cells are not floor, and an archway's cell is the corridor's. The image files are not committed: name them only.
 
 Measure, do not guess: find the grid's pitch from the image's size and the
 number of squares, then check two far-apart grid lines. pymupdf (in dnd-game's
@@ -98,12 +101,15 @@ skill `items-locks-hazards`). Example: the loft in the test book's
 `stages/locations.yaml`. Something in plain view up there is placed there,
 not hidden in the room below.
 
-## Ask Jelle when
+## Calls to record in trace.yaml
 
 - An opening's partner is unclear (a door drawn between a room and a corridor
-  that also touches another room).
-- The book's text and its map disagree about a door or archway.
-- The start is not on the map and the book does not say how the hero gets in.
+  that also touches another room): enlarge the map there; a door's two sides are the
+  cells it lies between.
+- The book's text and its map disagree: the text decides what kind of door it is,
+  the map decides where it is.
+- The start is not on the map and the book does not say how the hero gets in: an
+  off-map place that joins the way in nearest the map's edge.
 
 ## Before you go on
 

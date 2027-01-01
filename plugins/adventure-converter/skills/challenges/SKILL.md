@@ -21,8 +21,8 @@ missing goal meant the game asked for the wrong roll.
   the jammed millstone a full circle". Not the method: pushing it and levering
   it with a beam are both attempts at that goal.
 - `ability`, `skill` (lower case, `athletics`), `dc`: as the book says. A check
-  the book sets without a DC: ask Jelle, or leave `dc` out so the engine sets
-  it from the task's difficulty.
+  the book sets without a DC: leave `dc` out, so the engine sets it from the
+  task's difficulty.
 - `on_success: {set_flag}`: the flag a lock (`opens_on_flag`) or the win reads.
 
 ## Earned texts
@@ -64,12 +64,13 @@ person), `ask_about_bolts` (a monster), `study_millstone` (a thing).
 
 The check that makes a creature give in, hand something over or let the hero
 pass is a challenge `at` that creature. Its flag is what the talk wins (the
-goal item, an open door). Ask Jelle when the book leaves open what a successful
-talk gets.
+goal item, an open door). When the book leaves open what a successful talk gets:
+what the creature guards or holds that the hero is after, and nothing more. That is
+a call for `trace.yaml`.
 
 ## A challenge as the book sets it
 
-Write what the book says; these are not questions:
+Write what the book says; these are not calls:
 
 - `requires`: when it can be attempted at all. `defeated: [creature ids]`
   (only once the guards are dead), `flags: [...]` (only after something),
@@ -84,6 +85,17 @@ Write what the book says; these are not questions:
 
 Example: `climb_to_loft` and `persuade_grist` in the test book's
 `stages/challenges.yaml`.
+
+## One Fighter plays alone
+
+A book for a party counts on its wizard for Arcana and its rogue for a lock. The
+hero here is one level-1 Fighter (`../dnd-game/srd/characters/`), and `verify`
+refuses an obstacle he cannot pass. Then, in this order:
+
+1. Look for another way the book gives: a key, someone who knows, a way round.
+2. Leave `dc` out: the engine sets it from how hard the hero's approach is.
+
+Say so under `engine_gaps` or as a call, with the DC the book has.
 
 ## Before you go on
 

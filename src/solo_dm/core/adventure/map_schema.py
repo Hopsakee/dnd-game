@@ -24,6 +24,11 @@ class MapLocation(AdventureModel):
     features: tuple[str, ...] = ()  # the map's small letters in this location
     cells: tuple[Cell, ...] = ()  # rectangles of grid cells it covers
 
+    def squares(self) -> set[tuple[int, int]]:
+        """Every (column, row) it covers; a rectangle holds its last column and row."""
+        return {(column, row) for c0, r0, c1, r1 in self.cells
+                for column in range(c0, c1 + 1) for row in range(r0, r1 + 1)}
+
 
 class AdventureMap(AdventureModel):
     image: str  # the map as printed for the DM, which the map step reads (M8)

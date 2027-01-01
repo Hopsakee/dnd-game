@@ -67,6 +67,17 @@ wheels = [
 ]
 
 [[package]]
+name = "click-default-group"
+version = "1.2.4"
+source = { registry = "/opt/wheels" }
+dependencies = [
+    { name = "click" },
+]
+wheels = [
+    { path = "/opt/wheels/click_default_group-1.2.4-py2.py3-none-any.whl" },
+]
+
+[[package]]
 name = "docstring-parser"
 version = "0.18.0"
 source = { registry = "/opt/wheels" }
@@ -267,6 +278,14 @@ version = "26.3"
 source = { registry = "/opt/wheels" }
 wheels = [
     { path = "/opt/wheels/packaging-26.3-py3-none-any.whl" },
+]
+
+[[package]]
+name = "pip"
+version = "26.2"
+source = { registry = "/opt/wheels" }
+wheels = [
+    { path = "/opt/wheels/pip-26.2-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -532,16 +551,17 @@ dependencies = [
     { name = "python-fasthtml" },
     { name = "pyyaml" },
     { name = "rich" },
+    { name = "sqlite-utils" },
     { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
 dev = [
-    { name = "pydantic-evals" },
     { name = "pytest" },
     { name = "ruff" },
 ]
 ingest = [
+    { name = "pydantic-evals" },
     { name = "pymupdf4llm" },
 ]
 
@@ -553,16 +573,19 @@ requires-dist = [
     { name = "python-fasthtml", specifier = ">=0.14.12" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "rich", specifier = ">=15.0.0" },
+    { name = "sqlite-utils", specifier = ">=4.1" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "pydantic-evals", specifier = ">=2.84.0" },
     { name = "pytest", specifier = ">=9.1" },
     { name = "ruff", specifier = ">=0.16" },
 ]
-ingest = [{ name = "pymupdf4llm", specifier = ">=1.28" }]
+ingest = [
+    { name = "pydantic-evals", specifier = ">=2.84.0" },
+    { name = "pymupdf4llm", specifier = ">=1.28" },
+]
 
 [[package]]
 name = "soupsieve"
@@ -570,6 +593,31 @@ version = "2.9.2"
 source = { registry = "/opt/wheels" }
 wheels = [
     { path = "/opt/wheels/soupsieve-2.9.2-py3-none-any.whl" },
+]
+
+[[package]]
+name = "sqlite-fts4"
+version = "1.0.3"
+source = { registry = "/opt/wheels" }
+wheels = [
+    { path = "/opt/wheels/sqlite_fts4-1.0.3-py3-none-any.whl" },
+]
+
+[[package]]
+name = "sqlite-utils"
+version = "4.1.1"
+source = { registry = "/opt/wheels" }
+dependencies = [
+    { name = "click" },
+    { name = "click-default-group" },
+    { name = "pip" },
+    { name = "pluggy" },
+    { name = "python-dateutil" },
+    { name = "sqlite-fts4" },
+    { name = "tabulate" },
+]
+wheels = [
+    { path = "/opt/wheels/sqlite_utils-4.1.1-py3-none-any.whl" },
 ]
 
 [[package]]

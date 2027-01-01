@@ -33,8 +33,8 @@ One entry per creature, not per kind: two goblin warriors are `goblin_1` and
   counting coins"), in your words. Shown until it turns hostile, to everyone who
   walks in: only what can be seen.
 - `group`: creatures that fight together get the same group: attack one and all
-  turn hostile. Ask Jelle when the book does not say whether a lurking creature
-  joins a fight.
+  turn hostile. When the book does not say whether a lurking creature joins a
+  fight: it does if it can see it. That is a call for `trace.yaml`.
 - `tags`: only when the book groups creatures with places (a smugglers' hideout).
 - A check that talks a creature round (persuade, intimidate, bribe) is a
   challenge: the `challenges` step writes it at the creature.
@@ -43,10 +43,10 @@ One entry per creature, not per kind: two goblin warriors are `goblin_1` and
 
 The engine cannot hold yet: hidden creatures, ambush or surprise, creatures that
 appear on a trigger, allies that fight. Place such a creature where it is when
-the hero meets it, and list it in questions.md under "Engine gaps". When the
+the hero meets it, and list it under `engine_gaps` in `trace.yaml`. When the
 book says who talks first and who joins the fight (the leader talks, a
 lurking helper attacks once the hero turns hostile), that is `indifferent` in one `group`, not
-a question.
+a call.
 
 ## A stat block: creatures/<stat_block_id>.yaml
 
@@ -62,8 +62,11 @@ a question.
 - `not_implemented`: every trait, ranged attack, spell or reaction the engine
   cannot use, by name, so the narrator does not invent it.
 - A stat block printed as a picture: `extract.md` lists its page. Read the
-  image; when it is hard to read, say so in questions.md and ask Jelle to check
-  the numbers.
+  image, enlarged if need be. A number you could not read for certain is a call in
+  `trace.yaml`: check it against the others (AC with armor and DEX, the attack
+  bonus with ability and proficiency).
+- A monster the book only cites (MM p. 318): the SRD's stat block. Not in the SRD:
+  write it from what you know of that edition, and make it a call.
 
 ## Before you go on
 
