@@ -537,11 +537,11 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "pydantic-evals" },
     { name = "pytest" },
     { name = "ruff" },
 ]
 ingest = [
+    { name = "pydantic-evals" },
     { name = "pymupdf4llm" },
 ]
 
@@ -558,11 +558,13 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "pydantic-evals", specifier = ">=2.84.0" },
     { name = "pytest", specifier = ">=9.1" },
     { name = "ruff", specifier = ">=0.16" },
 ]
-ingest = [{ name = "pymupdf4llm", specifier = ">=1.28" }]
+ingest = [
+    { name = "pydantic-evals", specifier = ">=2.84.0" },
+    { name = "pymupdf4llm", specifier = ">=1.28" },
+]
 
 [[package]]
 name = "soupsieve"

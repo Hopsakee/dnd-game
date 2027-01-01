@@ -207,6 +207,10 @@ class OnTake(SetFlag):
 
 
 PARTY = "party"  # carried_by this: the first party member starts with the item
+# The ability and skill of the rolls the engine sets itself.
+FORCING: tuple[Ability, str] = ("STR", "athletics")
+PICKING: tuple[Ability, str] = ("DEX", "sleight_of_hand")
+SEARCHING: tuple[Ability, str] = ("WIS", "perception")
 
 
 class ItemPlacement(AdventureModel):

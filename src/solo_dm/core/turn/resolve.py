@@ -4,7 +4,13 @@ reason and change nothing."""
 
 from pydantic import BaseModel
 
-from solo_dm.core.adventure.schema import Adventure, CheckConsequence
+from solo_dm.core.adventure.schema import (
+    FORCING,
+    PICKING,
+    SEARCHING,
+    Adventure,
+    CheckConsequence,
+)
 from solo_dm.core.ports import DicePort
 from solo_dm.core.rules.dice_expression import parse_dice
 from solo_dm.core.rules.rules_attacks import character_attack, resolve_attack
@@ -223,7 +229,7 @@ def _unlock(state, adventure, actor_id, intent, dice) -> list[Event]:
                          other_side=adventure.other_side(exit_.id))]
     if lock.pick_dc is None:
         raise Blocked("You need the key for this lock.")
-    check = ability_check(state.party[actor_id], "DEX", "sleight_of_hand", lock.pick_dc, dice)
+    check = ability_check(state.party[actor_id], *PICKING, lock.pick_dc, dice)
     if not check.success:
         return [check]
     return [check, DoorUnlocked(actor_id=actor_id, exit_id=exit_.id, method="picked",
@@ -238,7 +244,7 @@ def _open(state, adventure, actor_id, intent, dice) -> list[Event]:
     lock = adventure.lock(exit_.id)
     if lock is None or lock.force_dc is None:
         raise Blocked(f"The way {exit_.direction} is locked.")
-    check = ability_check(state.party[actor_id], "STR", "athletics", lock.force_dc, dice)
+    check = ability_check(state.party[actor_id], *FORCING, lock.force_dc, dice)
     if not check.success:
         return [check]
     return [check, DoorUnlocked(actor_id=actor_id, exit_id=exit_.id, method="forced",
@@ -267,7 +273,7 @@ def _search_room(state, adventure, actor_id, dice) -> list[Event]:
     unfound = [(i, dc) for i, dc in adventure.hidden_in(state.party_location)
                if i in state.hidden_unfound]
     dc = min((dc for _, dc in unfound), default=SEARCH_DC_WHEN_NOTHING_IS_HIDDEN)
-    check = ability_check(state.party[actor_id], "WIS", "perception", dc, dice)
+    check = ability_check(state.party[actor_id], *SEARCHING, dc, dice)
     found = [HiddenFound(actor_id=actor_id, target_id=i, method="search")
              for i, thing_dc in unfound if check.total >= thing_dc]
     return [check, *found]

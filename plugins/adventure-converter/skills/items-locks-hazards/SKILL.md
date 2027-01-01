@@ -32,7 +32,7 @@ flag still wins: the last step, with `requires` on the steps before.
 - `on_take: {set_flag}` for an item whose taking matters (the goal item).
 - `description`: what it looks like, in your words. The narrator invents no
   other properties, so a magic item's effect the engine cannot hold goes in
-  questions.md under "Engine gaps", not here.
+  `trace.yaml` under `engine_gaps`, not here.
 - `requires: {flags, not_flags, defeated}`: the item is only there while it
   holds. The player sees every item's name on entering, and taking it is a
   button: **an item that is only there after something** (coins someone pays
@@ -54,15 +54,15 @@ flag still wins: the last step, with `requires` on the steps before.
 
 A door is two exits, one per side (`3a` and `c3b`), and the engine opens both
 when one opens. **Lock both sides, with the same lock.** When the book calls a
-door locked or sealed on one side only, it is locked on both: do not ask
-(Jelle, 2026-11-16). Only a book that explains why a door opens from one side
-alone (a bar on the inside) is a question.
+door locked or sealed on one side only, it is locked on both (Jelle, 2026-11-16).
+Only when the book explains why a door opens from one side alone (a bar on the
+inside), lock the closed side only, and make it a call.
 
 - `key`: the item that opens it. Never put a key behind the lock it opens.
 - `pick_dc`: a lock that can be picked.
 - `force_dc`: a stuck door, forced with Strength (Athletics). When the book
   gives no DC: 10 for a simple wooden door, 15 for a good wooden or iron door;
-  say so in questions.md.
+  that is this rule, not a call.
 - `opens_on_flag`: a door opened by a mechanism (a lever, a turned millstone). The flag is set by a challenge or a use.
 
 ## uses
@@ -83,15 +83,17 @@ takes the damage, gains the condition, or both.
 `condition: disadvantage_on_next_roll` for "disadvantage on the next attack
 roll, ability check or saving throw" (the test book's flour dust).
 `hidden: {dc}` when noticing it avoids it (the book's Perception DC). A trap
-with an attack roll instead of a save: nearest save, listed under "Engine
-gaps". Another condition (poisoned, prone): leave it out and list it; never
+with an attack roll instead of a save: nearest save, listed under `engine_gaps`. Another condition (poisoned, prone): leave it out and list it; never
 invent damage for it.
+A check to get past something that blocks the only way through (Acrobatics to
+clear a pit) is a hazard with the nearest save, not a challenge: a challenge can be
+left untried. List the difference under `engine_gaps`.
 
-## Ask Jelle when
+## Calls to record in trace.yaml
 
-- A door opens from one side only and the book says why, or the book is
-  silent on how it opens.
-- A DC is missing.
+- The book is silent on how a closed door opens: a `force_dc` as above, so that
+  no door is shut for good.
+- A trap without a DC: 12, or 10 where the book calls it simple or old.
 
 ## Before you go on
 

@@ -1,9 +1,12 @@
 """eval: a conversion against its gold, field by field, as precision (how much
 of what it wrote is right) and recall (how much of the gold it found)."""
 
-from adventure_ingest.evaluate import evaluate
+import re
+import shutil
 
-from .conftest import GOLD
+from adventure_ingest.evaluate import evaluate, evaluate_sorting
+
+from .conftest import GOLD, Folder
 
 
 def test_the_gold_against_itself_scores_full_marks():
@@ -53,3 +56,42 @@ def test_a_map_that_folds_a_corridor_away(gold):
     assert score.missing == ["1b archway meets c2a", "4a archway meets c2b",
                              "c2a archway meets 1b", "c2b archway meets 4a"]
     assert score.extra == ["1b archway meets 4a", "4a archway meets 1b"]
+
+
+def _renumber(gold: Folder, names: dict[str, str]) -> None:
+    """The corridors under other numbers, as when an earlier one was cut in two."""
+    def name(text: str) -> str:
+        return re.sub(r"\bc\d+(?=\b|[a-z_])", lambda m: names.get(m[0], m[0]), text)
+    for file in ("adventure.yaml", "map.yaml"):
+        (gold.path / file).write_text(name((gold.path / file).read_text()))
+
+
+def test_a_corridor_is_known_by_its_place_on_the_map_not_by_its_number(gold):
+    _renumber(gold, {"c3": "c4", "c4": "c5", "c5": "c6", "c6": "c3"})
+    report = evaluate(gold.path, GOLD)
+    assert all((s.precision, s.recall) == (1.0, 1.0) for s in report.values())
+    assert all(s.right for s in evaluate_sorting(gold.path, GOLD))
+
+
+def test_a_corridor_the_gold_does_not_have_is_one_extra(gold):
+    def cut(m):  # the one cell of c6 north of c5's row becomes a corridor of its own
+        m["locations"]["c6"]["cells"] = [[9, 12, 9, 13]]
+        m["locations"]["c7"] = {"cells": [[9, 11, 9, 11]]}
+    gold.edit("map.yaml", cut)
+    places = evaluate(gold.path, GOLD)["map places"]
+    assert (places.missing, places.extra) == ([], ["extra_c7"])
+
+
+def test_a_place_inside_a_corridor_moves_with_it(gold):
+    def ledge(adventure):
+        corridor = next(loc for loc in adventure["locations"] if loc["id"] == "c3")
+        corridor["exits"].append({"id": "c3_up", "to": "c3_ledge", "direction": "up"})
+        adventure["locations"].append({
+            "id": "c3_ledge", "name": "Ledge", "description": "A ledge.", "within": "c3",
+            "exits": [{"id": "c3_ledge_down", "to": "c3", "direction": "down"}]})
+    gold.edit("adventure.yaml", ledge)
+    other = Folder(gold.path.with_name("other"))
+    shutil.copytree(gold.path, other.path)
+    _renumber(other, {"c3": "c4", "c4": "c3"})
+    assert all((s.precision, s.recall) == (1.0, 1.0)
+               for s in evaluate(other.path, gold.path).values())
