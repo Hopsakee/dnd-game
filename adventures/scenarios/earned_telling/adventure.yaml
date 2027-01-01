@@ -1,0 +1,67 @@
+# M8.6: read aloud, earned, never told. What Wenna pays, what the goblin knows
+# and what lies under the straw are told only after the action that earns them.
+id: earned_telling
+title: The Stolen Bell
+start_location: yard
+win_condition: {flag: bell_found}
+
+locations:
+  - id: yard
+    name: Mill Yard
+    description: A muddy yard between a mill and a barn. The barn door stands open to the north.
+    exits: [{id: yard_to_barn, to: barn, direction: north}]
+  - id: barn
+    name: Barn
+    description: A low barn. Loose straw covers the floor, heaped high in one corner.
+    exits: [{id: barn_to_yard, to: yard, direction: south}]
+    checks:
+      - id: look_under_straw
+        goal: find out what the heap of straw covers
+        by: examine
+        on_success:
+          set_flag: straw_lifted
+          reveals: Beneath the heap, wrapped in sacking, lies the rim of a bronze bell.
+
+entities:
+  - id: wenna
+    srd_ref: commoner
+    name: Wenna
+    location: yard
+    attitude: friendly
+    activity: stands by the water wheel, wringing her hands
+    checks:
+      - id: get_paid
+        goal: get payment for helping
+        by: talk
+        on_success:
+          set_flag: pay_offered
+          reveals: >
+            "Five silver, then," Wenna says at last. "It is all the egg money. I have
+            set it on the edge of the wheel."
+  - id: barn_goblin
+    srd_ref: goblin_warrior
+    location: barn
+    attitude: indifferent
+    activity: picks its teeth with a splinter
+    checks:
+      - id: learn_about_bell
+        goal: learn who stole the bell
+        by: talk
+        on_success:
+          set_flag: thief_named
+          reveals: >
+            "Not me," the goblin grins. "Old Grist did it, with a cart and two mules."
+
+items:
+  - id: egg_money
+    name: Wenna's Silver
+    description: Five silver pieces on the edge of the water wheel.
+    location: yard
+    coins: {sp: 5}
+    requires: {flags: [pay_offered]}
+  - id: bronze_bell
+    name: Bronze Bell
+    description: A bronze bell the size of a bucket, wrapped in sacking.
+    location: barn
+    requires: {flags: [straw_lifted]}
+    on_take: {set_flag: bell_found}

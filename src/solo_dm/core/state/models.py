@@ -118,6 +118,10 @@ class CreatureState(FrozenModel):
     initiative_bonus: int
     attacks: tuple[AttackProfile, ...]
     alive: bool = True
+    named: bool = False  # name is their own (Wenna), not a kind (Goblin Warrior)
+
+    def in_a_sentence(self) -> str:
+        return self.name if self.named else f"the {self.name}"
 
 
 class GameState(FrozenModel):
@@ -142,6 +146,8 @@ class GameState(FrozenModel):
     rescues_left: int = 0
     quest_flags: tuple[str, ...] = ()
     failed_challenges: tuple[str, ...] = ()  # attempted and failed at least once (M8.5)
+    # Challenges whose one try the book did not foresee is used (M8.6).
+    unforeseen_tried: tuple[str, ...] = ()
 
 
 class CreatureStatBlock(FrozenModel):
@@ -158,11 +164,13 @@ class CreatureStatBlock(FrozenModel):
 
 
 def creature_from_stat_block(
-    block: CreatureStatBlock, creature_id: str, location: str, attitude: Attitude
+    block: CreatureStatBlock, creature_id: str, location: str, attitude: Attitude,
+    name: str | None = None,
 ) -> CreatureState:
     return CreatureState(
         creature_id=creature_id,
-        name=block.name,
+        name=name or block.name,
+        named=name is not None,
         srd_ref=block.stat_block_id,
         location=location,
         attitude=attitude,

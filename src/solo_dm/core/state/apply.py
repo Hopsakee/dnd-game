@@ -32,6 +32,7 @@ from solo_dm.core.state.events import (
     QuestFlagSet,
     SavingThrowRolled,
     TurnStarted,
+    UnforeseenTried,
     WeaponWielded,
 )
 from solo_dm.core.state.models import GameState
@@ -115,6 +116,9 @@ def apply_event(state: GameState, event: Event) -> GameState:
         case ChallengeFailed(challenge_id=challenge_id):
             failed = (*state.failed_challenges, challenge_id)
             return state.model_copy(update={"failed_challenges": failed})
+        case UnforeseenTried(challenge_id=challenge_id):
+            tried = (*state.unforeseen_tried, challenge_id)
+            return state.model_copy(update={"unforeseen_tried": tried})
         case QuestFlagSet(flag=flag):
             return state.model_copy(update={"quest_flags": (*state.quest_flags, flag)})
         case AttitudeChanged(target_id=target_id, attitude=attitude):

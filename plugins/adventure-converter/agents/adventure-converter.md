@@ -58,6 +58,29 @@ broken play session.
 
 Load each skill when you reach its step. Each ends with its own checks.
 
+## Read aloud, earned, never told
+
+Everything in the book is one of three kinds, and the kind decides the field.
+Jelle plays these books: a text in the wrong field gives a secret away. In
+his play test the village's description told that the quest-giver pays if pressed.
+
+| Kind | How to tell | Where it goes |
+|---|---|---|
+| Read aloud | boxed text; what anyone sees, hears or smells on entering; what a person offers unasked | `description`, names, `activity`, `senses`, lore anyone may know |
+| Earned | text for the game master with a condition: "if asked", "if pressed", "on a success", "a hero who looks closely" | `reveals` on a challenge; an item that appears with it gets `requires` |
+| Never told | DCs, attitudes, tactics, stat blocks, why something works | only the fields the engine reads for it; never in a text |
+
+- **When you cannot tell, it is earned.** Write the call in `questions.md`
+  under "Notes".
+- One sentence of the book can hold two kinds: "she offers a potion; a hero who
+  asks for pay gets 5 silver" is a potion in plain sight and an earned offer.
+- Before assembling, read every `description`, `activity` and item name and
+  `description` once more as a player who has only just walked in: does it say
+  what something does or hides, or what someone will do or pay if asked? Then
+  it is earned.
+- Ids reach the game's models too. Name a thing after what it looks like, not
+  after its secret: `gold_ring`, not `ring_of_warding`.
+
 ## Asking Jelle: questions.md
 
 Every question you ask goes in `ingest/<book_id>/questions.md` with the answer,

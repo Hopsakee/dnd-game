@@ -222,6 +222,14 @@ class ChallengeFailed(Event):
     challenge_id: str
 
 
+class UnforeseenTried(Event):
+    """An approach the book did not foresee was tried at a challenge that asks no
+    roll (M8.6): one per challenge, whatever the roll gives."""
+
+    type: Literal["unforeseen_tried"] = "unforeseen_tried"
+    challenge_id: str
+
+
 class QuestFlagSet(Event):
     type: Literal["quest_flag_set"] = "quest_flag_set"
     flag: str

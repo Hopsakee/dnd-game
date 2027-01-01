@@ -76,6 +76,7 @@ def do(adventure, state, faces=(), **intent):
 @needs_gold
 def test_gold_azzinax_one_silver_in_the_fountain_opens_its_doors_and_leaves_seven():
     adventure, state = gold_at("village")
+    _, state = do(adventure, state, action="talk", target_id="ask_for_payment")
     _, state = do(adventure, state, action="take", target_id="silver_pieces")
     assert str(state.party["hero"].coins) == "18 gp, 8 sp"
     state = state.model_copy(update={"party_location": "room3"})
@@ -87,8 +88,8 @@ def test_gold_azzinax_one_silver_in_the_fountain_opens_its_doors_and_leaves_seve
 @needs_gold
 def test_gold_azzinax_the_cursed_warhammer_can_be_wielded_and_bites():
     adventure, state = gold_at("room5")
-    _, state = do(adventure, state, action="take", target_id="cursed_warhammer")
-    _, state = do(adventure, state, action="wield", item_id="cursed_warhammer")
+    _, state = do(adventure, state, action="take", target_id="bejewelled_warhammer")
+    _, state = do(adventure, state, action="wield", item_id="bejewelled_warhammer")
     weapon = state.party["hero"].weapon_in_hand()
     assert (weapon.damage_dice, weapon.damage_penalty) == ("1d8", "1d4")
 
@@ -131,6 +132,20 @@ def test_gold_azzinax_the_ending_as_the_book_has_it():
     state = state.model_copy(update={"party_location": "forest"})
     _, state = do(adventure, state, action="move", target_id="forest_b")
     assert state.outcome == "won"
+
+
+@needs_gold
+def test_gold_azzinax_the_village_does_not_give_hye_youngs_silver_away():
+    """M8.6 (Jelle's play test, 2026-12-31): she pays if pressed, and nothing on
+    the screen or in the narrator's hands says so before she is asked."""
+    session = build_session("revenge_of_azzinax", SeededDice(0), FakeLLM())
+    scene = session.scene()
+    assert [i.item_id for i in scene.items] == ["healing_potion"]
+    told = scene.for_narrator().model_dump_json().lower()
+    assert not any(w in told for w in ("purse", "silver", "eight", "pay", "press")), told
+    record = session.play_turn("hero", "ask Hye-young for payment")
+    assert "Eight silver" in session.earned_in(record)[0]
+    assert "silver_pieces" in [i.item_id for i in session.scene().items]
 
 
 @needs_gold

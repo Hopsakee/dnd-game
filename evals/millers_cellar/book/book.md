@@ -23,7 +23,7 @@ comes back up into the mill yard with the Miller's Ledger, however they got it.
 The hero arrives in the **Mill Yard** at dusk. Bram's daughter, Wenna, meets
 them by the water wheel. She offers the hero a *potion of healing* (it restores
 2d4 + 2 hit points); a hero who asks to be paid instead gets 5 silver pieces and
-no potion. Then she points to a hatch in the ground at the east side of the
+no potion: her egg money, all she has. Then she points to a hatch in the ground at the east side of the
 yard: worn stone stairs lead down into the cellar.
 
 # The cellar
@@ -60,7 +60,9 @@ in area 4. A second door leads south.
 
 The millstone is jammed with grit. A hero who puts their shoulder to it and
 succeeds on a DC 12 Strength (Athletics) check turns it a full circle: with a
-clank, the iron bolts on the trapdoor-door between areas C3 and 3 slide back.
+clank, the iron bolts on the trapdoor-door between areas C3 and 3 slide back. A
+hero who looks closely at the millstone sees an iron rod that runs from its axle
+into the floor beside the south door.
 
 **The loft.** A ladder leads up to a plank loft under the mill floor, 3 metres
 above the millstone. Nothing up there can be seen from below. The ladder's rungs
@@ -78,7 +80,8 @@ above (see area 2); it cannot be opened from either side until the millstone
 has been turned. A swollen wooden door in the west wall is stuck: a DC 15
 Strength (Athletics) check forces it.
 
-Grist will talk, but he will not give in while his goblins in area 4 still
+If the hero asks him about the barred door, Grist boasts that nobody gets in that
+way without turning the millstone upstairs. He will talk, but he will not give in while his goblins in area 4 still
 live. Once both are dead, a hero who succeeds on a DC 15 Charisma (Persuasion)
 check convinces him that the village knows everything, and he hands over the
 ledger and leaves by the west door.

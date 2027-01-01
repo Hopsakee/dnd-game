@@ -150,7 +150,7 @@ def test_searching_a_dead_creature_needs_no_roll_and_drops_what_it_carried():
 
 def test_a_living_creature_cannot_be_searched():
     resolution, _ = _do(_in_den(), "search", "goblin")
-    assert resolution.blocked == "You cannot search the Goblin Warrior while it is alive."
+    assert resolution.blocked == "You cannot search the Goblin Warrior, who is still alive."
 
 
 # ── The model never sees what has not been found ────────────────────────────

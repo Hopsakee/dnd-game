@@ -10,6 +10,18 @@ def test_the_test_books_gold_passes():
     assert verify(GOLD, SRD) == []
 
 
+def test_a_dc_in_what_the_player_reads(gold):
+    gold.edit("adventure.yaml", lambda a: a["items"][0].update(
+        description="A flask; asking for money instead is DC 5."))
+    gold.edit("adventure.yaml", lambda a: a["locations"][2]["checks"][0]["on_success"].update(
+        reveals="The stone turns (dc 12)."))
+    gold.edit("adventure.yaml", lambda a: a.update(guardian={"name": "Spirit (DC 9)"}))
+    problems = verify(gold.path, SRD)
+    assert "'healing_potion' tells the player a difficulty: 'DC'" in problems
+    assert "'turn_millstone' tells the player a difficulty: 'dc'" in problems
+    assert "'millers_cellar' tells the player a difficulty: 'DC'" in problems
+
+
 def drop_exits(*exit_ids):
     def change(adventure):
         for location in adventure["locations"]:

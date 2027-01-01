@@ -64,3 +64,13 @@ What play tests, trial conversions and extraction showed. The decisions that cam
 ## M8.6: why
 
 **Play test of the gold Azzinax (Jelle, 2026-12-31).** The village description and the item list gave away that Hye-young pays 8 sp if pressed. This led to M8.6.
+
+## M8.6: findings
+
+**Live tests (2027-01-01).** 17 new cases on the scenario `earned_telling`, part of 58 in all.
+- Haiku 5.5: 58 of 58 pass. Sonnet 5.6: 57 of 58. The one failure (stowing a carried ring read as `take`) was the test's own fault: its state had the ring in the pack and on the floor at once. With that fixed it passed three times out of three on Sonnet; the whole suite was not run again there, because the day's cap of $1.00 was reached. The cleanup after it (no prompt changed) has not been run live.
+- Both models see what the player is after without a word list: "What's in it for me?" earns what Wenna pays, "how old is the mill?" and a search of the yard earn nothing.
+- First version: the narrator got the earned text and was told not to repeat it. Haiku repeated it in 4 of 5 cases. Now it hears only that a text follows, and no test has seen a repeat since.
+- The two models judge differently what could plausibly work: doing a handstand to be paid was worth a roll to Haiku, and not to Sonnet.
+
+**Gold Azzinax against the rule.** Besides Hye-young's payment three more things gave something away: the cracked ceiling in the description of the cave entrance (the falling rocks are to be noticed, DC 10), and the ids `cursed_warhammer` and `ring_of_safety`, which the narrator sees. Not solved: a cursed weapon's `-1d4 damage` shows in the inventory as soon as it is taken.

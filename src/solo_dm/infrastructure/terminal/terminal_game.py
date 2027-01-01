@@ -5,7 +5,12 @@ from collections.abc import Callable
 
 from rich.console import Console
 
-from solo_dm.core.turn.player_view import exit_label, expand_shortcut, known_map
+from solo_dm.core.turn.player_view import (
+    creature_label,
+    exit_label,
+    expand_shortcut,
+    known_map,
+)
 from solo_dm.core.turn.session import GameSession
 from solo_dm.infrastructure.llm.cost_log import LLMUnavailable
 
@@ -77,6 +82,8 @@ class TerminalGame:
                 )
                 return True
             self.console.print(turn.narration)
+            for text in self.session.earned_in(turn):  # word for word, from the adventure
+                self.console.print(text.strip())
             # Entering a room shows it, from state rather than from the model, so
             # the exits and items are always right whichever model narrates.
             if self.session.state.party_location != location_before:
@@ -125,8 +132,7 @@ class TerminalGame:
             f"Exits: {exits}",
         ]
         if scene.creatures:
-            lines.append("Here: " + ", ".join(
-                c.name + ("" if c.alive else " (dead)") for c in scene.creatures))
+            lines.append("Here: " + ", ".join(creature_label(c) for c in scene.creatures))
         if scene.items:
             lines.append("Items: " + ", ".join(i.name for i in scene.items))
         if scene.hazards:

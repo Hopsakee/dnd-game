@@ -173,6 +173,20 @@ assemble, verify and score the result.
 M8.5: advantage and disadvantage, a condition that gives it, challenges, items
 and uses with a `requires` guard, and places inside a room (`within`).
 
+M8.6: read aloud, earned, never told. What the book holds back is a challenge with
+`on_success: {set_flag, reveals}`: the text the player reads, word for word, once
+they have earned it.
+
+- `by: talk | search | examine` instead of an `ability`: that action earns it, no
+  roll. Another approach that could plausibly work (a sad story, a threat) gets one
+  roll per challenge.
+- The narrator gets a chosen list of fields (`core/turn/outcome.py`): no goals, no
+  challenge ids, no flag names, no DCs, and not the interpreter's own words.
+- `name` on an entity: a person's own name; `srd/creatures/commoner.yaml` is their
+  stat block. The screen shows who is here and what they are doing (`activity`).
+- An item that appears once something is earned has `requires: {flags: [...]}`.
+- `adventure-ingest verify` refuses a DC in anything the player reads.
+
 ## Commands
 
 ```bash

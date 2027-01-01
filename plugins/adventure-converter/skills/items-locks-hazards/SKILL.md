@@ -34,7 +34,9 @@ flag still wins: the last step, with `requires` on the steps before.
   other properties, so a magic item's effect the engine cannot hold goes in
   questions.md under "Engine gaps", not here.
 - `requires: {flags, not_flags, defeated}`: the item is only there while it
-  holds. **A reward the hero chooses between** (coins now or an item
+  holds. The player sees every item's name on entering, and taking it is a
+  button: **an item that is only there after something** (coins someone pays
+  when asked) needs the flag of the challenge that earns it. **A reward the hero chooses between** (coins now or an item
   instead): both items, each with `on_take` setting its own flag and
   `requires: {not_flags: [the other's flag]}`, so taking one makes the other
   go. Example: Wenna's potion and silver in the test book's

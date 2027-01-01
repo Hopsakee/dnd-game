@@ -14,3 +14,10 @@ creatures:
   location: room3
   attitude: indifferent
   activity: sits at the table counting coins
+# A person to talk to; what she pays when asked is in challenges.yaml.
+- id: wenna
+  srd_ref: commoner
+  name: Wenna
+  location: yard
+  attitude: friendly
+  activity: the miller's daughter, waits by the water wheel

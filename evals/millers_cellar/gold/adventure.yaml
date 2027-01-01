@@ -10,8 +10,8 @@ locations:
   - id: yard
     name: Mill Yard
     description: >
-      Dusk over the mill yard. Wenna, the miller's daughter, waits by the water
-      wheel. At the east side of the yard a hatch opens on worn stone stairs
+      Dusk over the mill yard, where a water wheel turns against the mill. At the
+      east side of the yard a hatch opens on worn stone stairs
       leading down into the cellar.
     exits: [{id: yard_a, to: room1, direction: east}]
     on_enter:
@@ -37,8 +37,7 @@ locations:
     name: Millstone Room
     description: >
       A great millstone rests on its axle in the middle of the room; the shaft
-      above it runs up into the mill. A ladder with rotten rungs leads up to a
-      plank loft. A sturdy oak door with an iron lock stands in the west wall,
+      above it runs up into the mill. A ladder leads up to a plank loft. A sturdy oak door with an iron lock stands in the west wall,
       and a door leads south.
     exits:
       - {id: 2a, to: c3, direction: south, door: true}
@@ -51,6 +50,14 @@ locations:
         skill: athletics
         dc: 12
         on_success: {set_flag: millstone_turned}
+      - id: study_millstone
+        goal: find out what the millstone is connected to
+        by: examine
+        on_success:
+          set_flag: rod_seen
+          reveals: >
+            An iron rod runs from the millstone's axle into the floor beside the south
+            door.
       - id: climb_to_loft
         goal: climb the rotten ladder up to the loft
         ability: STR
@@ -154,22 +161,49 @@ entities:
         dc: 15
         requires: {defeated: [goblin_1, goblin_2]}
         on_success: {set_flag: has_ledger}
+      - id: ask_about_bolts
+        goal: learn from Grist how the bolted north door opens
+        by: talk
+        on_success:
+          set_flag: bolts_explained
+          reveals: >
+            Grist taps the table. "That door? Nobody comes in that way, friend. Not
+            unless they put their back into the millstone upstairs."
+  # M8.6: a person to talk to. What she pays is earned by asking, so it is in
+  # no description and the silver is not there until then.
+  - id: wenna
+    srd_ref: commoner
+    name: Wenna
+    location: yard
+    attitude: friendly
+    activity: the miller's daughter, waits by the water wheel
+    checks:
+      - id: ask_to_be_paid
+        goal: be paid for the help instead of getting the potion
+        by: talk
+        requires: {not_flags: [took_potion]}
+        on_success:
+          set_flag: pay_offered
+          reveals: >
+            Wenna bites her lip. "Five silver, then. It is my egg money and all I have,
+            and then I must keep the potion." She counts the coins out on the rim of the
+            wheel.
 
 items:
   - id: healing_potion
     name: Potion of Healing
-    description: A small flask of red liquid Wenna offers.
+    description: A small flask of red liquid that Wenna holds out.
     location: yard
     effect: {heal: 2d4+2}
     on_take: {set_flag: took_potion}
     requires: {not_flags: [took_pay]}
   - id: wennas_pay
     name: Wenna's Silver
-    description: Five silver pieces Wenna pays instead, if the hero asks to be paid.
+    description: Five silver pieces on the rim of the water wheel.
     location: yard
     coins: {sp: 5}
     on_take: {set_flag: took_pay}
-    requires: {not_flags: [took_potion]}
+    requires: {flags: [pay_offered], not_flags: [took_potion]}
   - id: handaxe
     name: Rusty Handaxe
     description: A rusty handaxe forgotten between two flour sacks.

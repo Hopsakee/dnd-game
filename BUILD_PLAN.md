@@ -119,7 +119,7 @@ File names state their purpose (`rules_combat.py`, not `utils.py`).
 
 - `GameState` is a Pydantic model: **party** (characters keyed by `character_id`, each with HP, abilities, inventory, conditions, controlling player id), party location, discovered locations, per-entity state (monster HP, alive/dead, attitude), door/lock states, quest flags, turn number, and **turn order** (ordered list of actor ids, used for combat initiative).
 - Never write code that assumes exactly one character (no `state.character`, no "the player"). Solo play is a party of one.
-- Still to add: each fighter's opponent and distance (8.1), and the unforeseen tries already used (8.3), each through events.
+- Still to add: each fighter's opponent and distance (8.1), through events.
 - Every event carries an `actor_id` (a character or a creature) when an actor caused it.
 - Every change is an `Event` subclass with a type and payload. Examples: `MovedTo`, `LocationDiscovered`, `DoorUnlocked`, `DoorOpened`, `ItemTaken`, `AttackRolled`, `DamageDealt`, `CreatureDied`, `CheckRolled`, `AttitudeChanged`, `QuestFlagSet`, `AdventureWon`.
 - `apply_event(state, event) -> GameState` is a pure function. It never rolls dice and never calls anything outside core. State models are frozen (`model_config = ConfigDict(frozen=True)`); `apply_event` returns a new state via `model_copy(update=...)`. No mutating methods on state models.
@@ -175,7 +175,7 @@ player input (always tagged with the acting character_id — set by Python
 
 The interpreter returns one intent per turn. The acting character (`actor_id`) is attached by Python, not produced by the model.
 
-- `action`: one of `move`, `attack`, `take`, `use_item`, `open`, `unlock`, `talk`, `ability_check`, `look`, `search`, `other`
+- `action`: one of `move`, `attack`, `take`, `use_item`, `open`, `unlock`, `talk`, `ability_check`, `look`, `search`, `examine`, `wield`, `other`
 - `target_id`: id of an entity/exit/item from the scene context (must exist; validated)
 - `item_id`: optional
 - `ability`: for `ability_check` — STR/DEX/CON/INT/WIS/CHA, optional skill
@@ -185,8 +185,9 @@ The interpreter returns one intent per turn. The acting character (`actor_id`) i
 - `confidence`: low / medium / high. **Low** → Python asks the player to confirm ("Do you mean: …?") instead of resolving. Medium and high resolve. If this rule proves useless in the turn log, drop the field.
 
 The scene context sent to the interpreter lists valid ids, so the model picks from them instead of inventing names.
+- `unforeseen`: another way to a goal than the book's own, which could plausibly win it (8.3)
 
-Still to add for 8.1 and 8.3: closing in and backing off, naming a new opponent, `examine`, challenges as targets, and a field that marks an approach the book did not foresee.
+`target_id` may be a challenge. Still to add for 8.1: closing in and backing off, naming a new opponent.
 
 **Compound input** ("I grab the key and run north"): v1 resolves only the first action and tells the player the rest was not done. The turn is tagged `compound=true` in the log, so its frequency decides whether multi-intent turns are worth building.
 
@@ -423,14 +424,14 @@ Decided by Jelle 2026-12-31. In the play test of the gold Azzinax the village te
 
 **Python guards the earned text.** The interpreter is a model: it reads the player's words, in any phrasing, and says which goal they aim at and by what kind of action. No word lists. Python then rolls a check where the book sets one, and only then does the text leave the adventure data.
 
-**An approach the book did not foresee** (Jelle, 2027-01-01), such as a sad story that might move someone to give money. Asking for the same thing in other words is the book's own way and follows its rule. Something else (a story, a threat, a trick): the model judges whether it could plausibly win a goal the book already holds, Python rolls, and success gives exactly what that goal gives. The model never invents money or items and never gives more than the book has. One unforeseen try per goal; the book's own way stays open. The DC is the challenge's own, as written, where it has one; otherwise it comes from 3.7.
+**An approach the book did not foresee** (Jelle, 2027-01-01), such as a sad story that might move someone to give money. Asking for the same thing in other words is the book's own way and follows its rule. Something else (a story, a threat, a trick): the model judges whether it could plausibly win a goal the book already holds, Python rolls, and success gives exactly what that goal gives. The model never invents money or items and never gives more than the book has. One unforeseen try per goal; the book's own way stays open. The DC comes from 3.7. This is for a goal without a roll: where the book sets a roll, any attempt is that roll with its DC, and is not limited (as built, 2027-01-01).
 
 **Engine.**
-- One model, the challenge, carries all earned things. `ability` becomes optional. Without a roll the challenge says which action earns it (`by`: talk, search or examine), and Python checks the action. With a roll, any attempt counts, as now. A challenge as target is resolved before the rules for the action (today `talk` and `search` aimed at one are blocked).
+- One model, the challenge, carries all earned things. `ability` becomes optional. Without a roll the challenge says which action earns it (`by`: talk, search or examine), and Python checks the action. With a roll, any attempt counts, as now. A challenge as target is resolved before the rules for the action.
 - `on_success.reveals`: the text this earns, written to be read by the player. Python shows it word for word, as it shows a room's description, so it cannot be lost or reworded.
-- `set_flag` records that it was earned; each revealing challenge has its own flag. The text is looked up from the adventure by flag: no new event and no new saved state for the text (a used unforeseen try is recorded as an event). It goes back into the narrator's scene only where it was earned, or when the player asks what they know.
-- The narrator gets a chosen list of fields, not the whole turn: no goals, no challenge ids, no flag names, and none of the interpreter's own words (`approach`, `lore_query`). Each of these can name a secret. Goals stay with the interpreter, and no text shown to the player repeats one.
-- People in the text become creatures that can be talked to: a Commoner stat block from the SRD, attitude friendly. With `reveals` this is the "what they know and will tell" part of story domain 3; who they are stays there.
+- `set_flag` records that it was earned; each revealing challenge has its own flag. The text is looked up from the adventure by flag: no new event and no new saved state for the text (a used unforeseen try is recorded as an event). It goes back into the narrator's scene only where it was earned, or when the player asks what they know. On the turn that earns it the narrator hears only that a text follows: given the text, it retold it (live test, 2027-01-01).
+- The narrator gets a chosen list of fields, not the whole turn (`TOLD` in `core/turn/outcome.py`; a test refuses an event without an entry): no goals, no challenge ids, no flag names, and none of the interpreter's own words (`approach`, `lore_query`). Each of these can name a secret. Goals stay with the interpreter, and no text shown to the player repeats one.
+- People in the text become creatures that can be talked to: a Commoner stat block from the SRD with their own `name`, attitude friendly. What they are doing (`activity`) is shown to the player next to their name, since the room's description leaves them out. With `reveals` this is the "what they know and will tell" part of story domain 3; who they are stays there.
 - The narrator may answer in character when nothing is earned, but gives no new facts.
 
 **Converter, test book and gold.**

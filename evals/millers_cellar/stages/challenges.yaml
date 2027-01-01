@@ -10,6 +10,15 @@ challenges:
   on_success:
     set_flag: millstone_turned
 - at: room2
+  id: study_millstone
+  goal: find out what the millstone is connected to
+  by: examine
+  on_success:
+    set_flag: rod_seen
+    reveals: >
+      An iron rod runs from the millstone's axle into the floor beside the south
+      door.
+- at: room2
   id: climb_to_loft
   goal: climb the rotten ladder up to the loft
   ability: STR
@@ -32,3 +41,24 @@ challenges:
     defeated: [goblin_1, goblin_2]
   on_success:
     set_flag: has_ledger
+- at: old_grist
+  id: ask_about_bolts
+  goal: learn from Grist how the bolted north door opens
+  by: talk
+  on_success:
+    set_flag: bolts_explained
+    reveals: >
+      Grist taps the table. "That door? Nobody comes in that way, friend. Not
+      unless they put their back into the millstone upstairs."
+# Earned without a roll: the action in `by`, and the text it earns.
+- at: wenna
+  id: ask_to_be_paid
+  goal: be paid for the help instead of getting the potion
+  by: talk
+  requires: {not_flags: [took_potion]}
+  on_success:
+    set_flag: pay_offered
+    reveals: >
+      Wenna bites her lip. "Five silver, then. It is my egg money and all I have,
+      and then I must keep the potion." She counts the coins out on the rim of the
+      wheel.

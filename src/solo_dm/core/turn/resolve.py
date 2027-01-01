@@ -4,7 +4,7 @@ reason and change nothing."""
 
 from pydantic import BaseModel
 
-from solo_dm.core.adventure.schema import Adventure
+from solo_dm.core.adventure.schema import Adventure, CheckConsequence
 from solo_dm.core.ports import DicePort
 from solo_dm.core.rules.dice_expression import parse_dice
 from solo_dm.core.rules.rules_attacks import character_attack, resolve_attack
@@ -32,6 +32,7 @@ from solo_dm.core.state.events import (
     LocationDiscovered,
     MovedTo,
     QuestFlagSet,
+    UnforeseenTried,
     WeaponWielded,
 )
 from solo_dm.core.state.models import GameState, Weapon
@@ -78,10 +79,28 @@ def resolve_intent(
             state, adventure
         ).valid_ids():
             raise Blocked(f"There is no {intent.target_id.replace('_', ' ')} here.")
-        events = _ACTIONS.get(intent.action, _no_rule_yet)(state, adventure, actor_id, intent, dice)
+        events = _resolve(state, adventure, actor_id, intent, dice)
     except Blocked as blocked:
         return Resolution(blocked=str(blocked), rule_missing=isinstance(blocked, NoRule))
     return Resolution(events=events + _aftermath(state, apply_events(state, events), dice))
+
+
+def _resolve(state, adventure, actor_id, intent, dice) -> list[Event]:
+    """A challenge as target goes before the rule for the action (M8.6): asking
+    for what it holds is not plain talk. Words that do not earn it fall back to
+    that rule, aimed at the challenge's creature."""
+    aimed = next(((who, c) for who, c in open_challenges(state, adventure)
+                  if c.id == intent.target_id), None)
+    if aimed is not None:
+        creature_id, challenge = aimed
+        intent = intent.model_copy(update={"target_id": creature_id})
+        if challenge.ability is not None and intent.action != "look":
+            return _roll_challenge(state, adventure, actor_id, intent, challenge, dice)
+        if challenge.by is not None and (intent.unforeseen or intent.action == "ability_check"):
+            return _unforeseen(state, adventure, actor_id, intent, challenge, dice)
+        if intent.action == challenge.by:
+            return _challenge_won(state, adventure, actor_id, challenge, dice)
+    return _ACTIONS.get(intent.action, _no_rule_yet)(state, adventure, actor_id, intent, dice)
 
 
 def _aftermath(before: GameState, after: GameState, dice: DicePort) -> list[Event]:
@@ -237,7 +256,7 @@ def _search(state, adventure, actor_id, intent, dice) -> list[Event]:
     if creature is None:
         raise Blocked("You cannot search that.")
     if creature.alive:
-        raise Blocked(f"You cannot search the {creature.name} while it is alive.")
+        raise Blocked(f"You cannot search {creature.in_a_sentence()}, who is still alive.")
     carried = [i for i, holder in state.items_carried.items() if holder == creature.creature_id]
     return [BodySearched(actor_id=actor_id, target_id=creature.creature_id, item_ids=carried)]
 
@@ -254,36 +273,56 @@ def _search_room(state, adventure, actor_id, dice) -> list[Event]:
     return [check, *found]
 
 
+def _fallback_dc(state, intent) -> int:
+    """From the task category and the attitude of the creature aimed at (plan 3.7)."""
+    creature = state.creatures.get(intent.target_id or "")
+    return fallback_dc(intent.task_category, creature.attitude if creature else None)
+
+
 def _ability_check(state, adventure, actor_id, intent, dice) -> list[Event]:
-    """The fallback (plan 3.7), and challenges. Aimed at a challenge here, any
-    attempt rolls the book's check for it and success sets its flag; otherwise
-    the roll changes nothing. Python sets a DC the book does not state, from the
-    task category and the attitude of the creature it is aimed at."""
-    challenge = next((c for who, c in open_challenges(state, adventure)
-                      if c.id == intent.target_id), None)
-    target = intent.target_id
-    if challenge is not None:
-        target = next(who for who, c in open_challenges(state, adventure) if c is challenge)
-        intent = intent.model_copy(update={"ability": challenge.ability,
-                                           "skill": challenge.skill})
+    """The fallback (plan 3.7): a roll at no challenge changes nothing."""
     if intent.ability is None:
         raise Blocked("Which ability do you use for that?")
-    creature = state.creatures.get(target or "")
-    if challenge is None:
-        dc = fallback_dc(intent.task_category, creature.attitude if creature else None)
-        return [ability_check(state.party[actor_id], intent.ability, intent.skill, dc, dice)]
-    dc = challenge.dc or fallback_dc(intent.task_category, creature.attitude if creature else None)
+    return [ability_check(state.party[actor_id], intent.ability, intent.skill,
+                          _fallback_dc(state, intent), dice)]
+
+
+def _roll_challenge(state, adventure, actor_id, intent, challenge: CheckConsequence, dice
+                    ) -> list[Event]:
+    """Any attempt at a challenge with a roll is the book's check for it. Python
+    sets a DC the book does not state, as for the fallback."""
+    dc = challenge.dc or _fallback_dc(state, intent)
     if challenge.retry_dc is not None and challenge.id in state.failed_challenges:
         dc = challenge.retry_dc
-    check = ability_check(state.party[actor_id], intent.ability, intent.skill, dc, dice)
+    check = ability_check(state.party[actor_id], challenge.ability, challenge.skill, dc, dice)
+    after = apply_events(state, [check])
     if not check.success:
-        return [check, *_challenge_failed(apply_events(state, [check]), actor_id, challenge, dice)]
-    events: list[Event] = [check]
-    events += _flag_set(apply_events(state, events), adventure, actor_id,
-                        challenge.on_success.set_flag)
-    move_to = challenge.on_success.move_to
-    if move_to is not None and apply_events(state, events).outcome == "playing":
-        events += _enter(apply_events(state, events), adventure, actor_id, move_to, dice)
+        return [check, *_challenge_failed(after, actor_id, challenge, dice)]
+    return [check, *_challenge_won(after, adventure, actor_id, challenge, dice)]
+
+
+def _unforeseen(state, adventure, actor_id, intent, challenge: CheckConsequence, dice
+                ) -> list[Event]:
+    """Another way to what the book gives for an action (plan 8.3): the model said
+    it could work, Python rolls, and success gives what the challenge gives. Once
+    per challenge; the book's own way stays open."""
+    if challenge.id in state.unforeseen_tried:
+        raise Blocked("You have already pushed your luck with that; it will not work now.")
+    [check] = _ability_check(state, adventure, actor_id, intent, dice)
+    events: list[Event] = [check, UnforeseenTried(actor_id=actor_id, challenge_id=challenge.id)]
+    if not check.success:
+        return events
+    return events + _challenge_won(apply_events(state, events), adventure, actor_id, challenge,
+                                   dice)
+
+
+def _challenge_won(state, adventure, actor_id, challenge: CheckConsequence, dice) -> list[Event]:
+    """What success sets, and where it puts the party. The text it earns is read
+    from the adventure by this flag."""
+    events = _flag_set(state, adventure, actor_id, challenge.on_success.set_flag)
+    after = apply_events(state, events)
+    if challenge.on_success.move_to is not None and after.outcome == "playing":
+        events += _enter(after, adventure, actor_id, challenge.on_success.move_to, dice)
     return events
 
 
@@ -304,6 +343,7 @@ def _challenge_failed(state, actor_id, challenge, dice) -> list[Event]:
         if all(m.defeated for m in apply_events(state, events).party.values()):
             events.append(AdventureLost(reason="every party member fell"))
     return events
+
 
 def _use_item(state, adventure, actor_id, intent, dice) -> list[Event]:
     """Using a carried item, or paying coins: what the location says it does here (M7)."""
@@ -349,6 +389,7 @@ def _flag_set(state, adventure, actor_id, flag: str) -> list[Event]:
 
 
 def _look(state, adventure, actor_id, intent, dice) -> list[Event]:
+    """Looking around, or examining one thing: the narrator answers from the scene."""
     return []
 
 
@@ -379,6 +420,7 @@ _ACTIONS = {
     "unlock": _unlock,
     "open": _open,
     "look": _look,
+    "examine": _look,
     "talk": _talk,
     "search": _search,
     "use_item": _use_item,

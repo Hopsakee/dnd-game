@@ -17,7 +17,7 @@ import pytest
 
 from solo_dm.composition_root import PROJECT_ROOT, SOLO_ACTOR, build_terminal_game
 from solo_dm.core.turn.intent import Intent
-from solo_dm.core.turn.outcome import TurnOutcome
+from solo_dm.core.turn.outcome import tell
 from solo_dm.infrastructure.dice.seeded_dice import SeededDice
 from solo_dm.infrastructure.llm.anthropic_llm import AnthropicLLM, make_anthropic_client
 from solo_dm.infrastructure.llm.cost_log import CostLog
@@ -58,6 +58,13 @@ def _apply_move(game, exit_id):
     intent = Intent(action="move", target_id=exit_id)
     resolution = resolve_intent(session.state, session.adventure, SOLO_ACTOR, intent, SeededDice(0))
     return apply_events(session.state, resolution.events)
+
+
+def _narrate(llm, session, intent, events=(), scene=None, blocked=None) -> str:
+    """The narration of an outcome written by hand, handed over as the game does."""
+    scene = scene or session.scene()
+    outcome = tell(SOLO_ACTOR, intent, events, scene, session.adventure, blocked=blocked)
+    return llm.narrate(outcome, scene.for_narrator())
 
 
 def _intent(llm, session, text) -> Intent:
@@ -104,9 +111,8 @@ def test_the_full_pipeline_plays_a_turn_and_the_narration_hides_the_dc(llm):
 
 def test_the_narrator_tells_a_blocked_action_without_changing_it(llm):
     session = _session(llm)
-    outcome = TurnOutcome(actor_id=SOLO_ACTOR, intent=Intent(action="take", target_id="x"),
-                          events=[], blocked="There is no lantern here.")
-    text = llm.narrate(outcome, session.scene())
+    text = _narrate(llm, session, Intent(action="take", target_id="x"),
+                    blocked="There is no lantern here.")
     assert text and "(narrator unavailable" not in text
 
 
@@ -132,9 +138,8 @@ def test_a_door_opened_with_the_key_is_not_narrated_as_lock_picking(llm):
 
     session = _session(llm, moves=["north"])
     unlocked = DoorUnlocked(actor_id=SOLO_ACTOR, exit_id="hall_to_shrine", method="key")
-    outcome = TurnOutcome(actor_id=SOLO_ACTOR, events=[unlocked], intent=Intent(
-        action="unlock", target_id="hall_to_shrine", approach="use the key I found"))
-    text = llm.narrate(outcome, session.scene()).lower()
+    intent = Intent(action="unlock", target_id="hall_to_shrine", approach="use the key I found")
+    text = _narrate(llm, session, intent, [unlocked]).lower()
     assert "key" in text and "pick" not in text and "pins" not in text
 
 
@@ -144,10 +149,9 @@ def test_a_failed_persuasion_does_not_name_the_skill(llm):
     session = _session(llm)
     check = CheckRolled(actor_id=SOLO_ACTOR, ability="CHA", skill="persuasion", d20=3,
                         modifier=0, dc=15, total=3, success=False)
-    outcome = TurnOutcome(actor_id=SOLO_ACTOR, events=[check], intent=Intent(
-        action="ability_check", ability="CHA", skill="persuasion",
-        approach="ask the empty stairs to let me pass"))
-    text = llm.narrate(outcome, session.scene()).lower()
+    intent = Intent(action="ability_check", ability="CHA", skill="persuasion",
+        approach="ask the empty stairs to let me pass")
+    text = _narrate(llm, session, intent, [check]).lower()
     assert "persuasion" not in text and "charisma" not in text and "check" not in text
 
 
@@ -180,7 +184,9 @@ def test_stowing_a_carried_item_is_understood_and_changes_nothing(llm):
     session = _session(llm, moves=["north"])
     hero = session.state.party[SOLO_ACTOR]
     party = {SOLO_ACTOR: hero.model_copy(update={"inventory": ("tarnished_ring",)})}
-    session.state = session.state.model_copy(update={"party": party})
+    # In the pack and no longer on the floor: listed in both, "take" is a fair reading.
+    floor = {i: at for i, at in session.state.items_on_floor.items() if i != "tarnished_ring"}
+    session.state = session.state.model_copy(update={"party": party, "items_on_floor": floor})
     turn = session.play_turn(SOLO_ACTOR, "Put the ring in my backpack")
     assert turn.intent is not None and turn.intent.action == "look"
     assert turn.events == [] and "no rule" not in turn.narration
@@ -282,9 +288,8 @@ def test_a_sprung_trap_is_told_without_mechanics(llm):
                                 total=6, success=False),
               DamageDealt(target_id=SOLO_ACTOR, rolls=[3], modifier=0, amount=3,
                           damage_type="bludgeoning")]
-    outcome = TurnOutcome(actor_id=SOLO_ACTOR, events=events, intent=Intent(
-        action="move", target_id="landing_to_corridor", approach="walk north"))
-    text = llm.narrate(outcome, session.scene()).lower()
+    intent = Intent(action="move", target_id="landing_to_corridor", approach="walk north")
+    text = _narrate(llm, session, intent, events).lower()
     assert any(w in text for w in ("rock", "stone", "rubble"))
     assert not any(w in text for w in ("saving throw", "dc", "dexterity"))
 
@@ -296,9 +301,8 @@ def test_the_guardian_rescue_names_the_guardian(llm):
     events = [DamageDealt(target_id=SOLO_ACTOR, rolls=[6], modifier=0, amount=6,
                           damage_type="slashing"),
               GuardianRescued(target_id=SOLO_ACTOR, guardian="Spirit of the Fountain")]
-    outcome = TurnOutcome(actor_id=SOLO_ACTOR, events=events, intent=Intent(
-        action="look", approach="look around"))
-    assert "spirit" in llm.narrate(outcome, session.scene()).lower()
+    intent = Intent(action="look", approach="look around")
+    assert "spirit" in _narrate(llm, session, intent, events).lower()
 
 
 # The first Haiku run of Revenge of Azzinax, 2026-11-14.
@@ -325,9 +329,8 @@ def test_an_item_noticed_on_entering_is_not_taken_in_the_narration(llm):
     events = [MovedTo(actor_id=SOLO_ACTOR, location_id="hall"),
               LocationDiscovered(actor_id=SOLO_ACTOR, location_id="hall"),
               HiddenFound(actor_id=SOLO_ACTOR, target_id="tarnished_ring", method="passive")]
-    outcome = TurnOutcome(actor_id=SOLO_ACTOR, events=events, intent=Intent(
-        action="move", target_id="entrance_to_hall", approach="go north"))
-    text = llm.narrate(outcome, session.scene()).lower()
+    intent = Intent(action="move", target_id="entrance_to_hall", approach="go north")
+    text = _narrate(llm, session, intent, events).lower()
     assert "ring" in text
     assert not any(w in text for w in ("pocket", "you take", "pick it up", "you pick up",
                                        "tuck", "slip it"))
@@ -385,9 +388,8 @@ def test_the_narrator_keeps_to_what_it_said_before(llm):  # flag 25
               DamageDealt(target_id=goblin.creature_id, rolls=[6, 5], modifier=3, amount=14,
                           damage_type="slashing"),
               CreatureDied(target_id=goblin.creature_id)]
-    outcome = TurnOutcome(actor_id=SOLO_ACTOR, events=events, intent=Intent(
-        action="attack", target_id=goblin.creature_id, approach="swing the greatsword"))
-    text = llm.narrate(outcome, scene).lower()
+    intent = Intent(action="attack", target_id=goblin.creature_id, approach="swing the greatsword")
+    text = _narrate(llm, session, intent, events, scene).lower()
     assert "sharpen" not in text and "sits" not in text
 
 
@@ -413,7 +415,87 @@ def test_a_condition_and_the_roll_it_spoils_are_not_named(llm):
     check = CheckRolled(actor_id=SOLO_ACTOR, ability="STR", skill="athletics", d20=4,
                         modifier=5, dc=15, total=9, success=False, d20_rolls=[17, 4],
                         roll_mode="disadvantage", ends_condition="disadvantage_on_next_roll")
-    outcome = TurnOutcome(actor_id=SOLO_ACTOR, events=[gained, check], intent=Intent(
-        action="ability_check", ability="STR", skill="athletics", approach="climb the wall"))
-    text = llm.narrate(outcome, session.scene()).lower()
+    intent = Intent(action="ability_check", ability="STR", skill="athletics",
+                    approach="climb the wall")
+    text = _narrate(llm, session, intent, [gained, check]).lower()
     assert "disadvantage" not in text and "condition" not in text
+
+
+# M8.6, "done when" 2: asking in your own words earns the text, from a person and
+# from a monster; prying without the action gets nothing (scenario earned_telling).
+
+IN_THE_BARN = [{"action": "move", "target_id": "yard_to_barn"}]
+
+
+def _told_by(llm, text, intents=()):
+    session = _scenario(llm, "scenarios/earned_telling", intents)
+    record = session.play_turn(SOLO_ACTOR, text)
+    return record, session.earned_in(record)
+
+
+@pytest.mark.parametrize("text", [
+    "What's in it for me?",
+    "I tell Wenna I don't work for free",
+    "Ask the woman politely whether she could spare something for my trouble",
+])
+def test_asking_a_person_in_your_own_words_earns_the_text(llm, text):
+    record, earned = _told_by(llm, text)
+    assert earned and "egg money" in earned[0], record.intent
+    assert "egg money" not in record.narration.lower()  # the game prints it, the model does not
+
+
+@pytest.mark.parametrize("text", [
+    "Hey greenskin, who walked off with the bell?",
+    "I crouch next to the goblin and ask if it saw anyone take a bell from here",
+])
+def test_asking_a_monster_in_your_own_words_earns_the_text(llm, text):
+    record, earned = _told_by(llm, text, IN_THE_BARN)
+    assert earned and "two mules" in earned[0], record.intent
+    assert "mules" not in record.narration.lower()
+
+
+@pytest.mark.parametrize(("text", "intents"), [
+    ("Good evening, Wenna", ()),
+    ("I ask Wenna how old the mill is", ()),
+    ("I look Wenna over from head to toe", ()),
+    ("I look around the yard", ()),
+    ("I search the yard", ()),
+    ("I nod at the goblin and ask its name", IN_THE_BARN),
+    ("I look around the barn", IN_THE_BARN),
+])
+def test_prying_without_the_action_gets_nothing(llm, text, intents):
+    record, earned = _told_by(llm, text, intents)
+    assert earned == [], record.intent
+    told = record.narration.lower()
+    assert not any(w in told for w in ("silver", "egg money", "grist", "mules", "bronze")), told
+
+
+def test_examining_the_thing_earns_what_it_covers(llm):
+    session = _scenario(llm, "scenarios/earned_telling", IN_THE_BARN)
+    intent = _intent(llm, session, "I pull the heap of straw apart to see what's there")
+    assert (intent.action, intent.target_id) == ("examine", "look_under_straw")
+
+
+@pytest.mark.parametrize(("text", "intents", "goal"), [
+    ("With tears in my eyes I tell Wenna about my starving little sister, hoping she takes "
+     "pity and gives me some money", (), "get_paid"),
+    ("I grab the goblin by the collar and growl that I'll break its fingers unless it says "
+     "who took the bell", IN_THE_BARN, "learn_about_bell"),
+])
+def test_an_approach_the_book_did_not_foresee_is_rolled(llm, text, intents, goal):
+    intent = _intent(llm, _scenario(llm, "scenarios/earned_telling", intents), text)
+    assert intent.target_id == goal and (intent.unforeseen or intent.action == "ability_check")
+
+
+def test_looking_at_the_thing_is_no_attempt_at_a_goal_with_a_roll(llm):
+    session = _scenario(llm, "scenarios/ledge_leap")
+    intent = _intent(llm, session, "I take a good look at the ledge")
+    assert intent.action in ("look", "examine") and intent.target_id is None
+
+
+def test_what_was_earned_before_can_be_asked_about_later(llm):
+    session = _scenario(llm, "scenarios/earned_telling", [
+        *IN_THE_BARN, {"action": "talk", "target_id": "learn_about_bell"},
+        {"action": "move", "target_id": "barn_to_yard"}])
+    record = session.play_turn(SOLO_ACTOR, "What do I know about who stole the bell?")
+    assert "grist" in record.narration.lower()

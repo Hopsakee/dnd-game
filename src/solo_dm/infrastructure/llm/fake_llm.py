@@ -6,7 +6,7 @@ from typing import Any
 
 from solo_dm.core.ports import LLMPort
 from solo_dm.core.turn.outcome import TurnOutcome
-from solo_dm.core.turn.scene import COINS_ID, SceneContext
+from solo_dm.core.turn.scene import COINS_ID, NarratorScene, PerceivedScene, SceneContext
 
 # Checked in order, and each entry is a regex: "take" comes before "unlock" so
 # that "pick up the key" is not read as "pick the lock", and "use ... key" means
@@ -19,7 +19,9 @@ VERBS = [
     ("attack", ["attack", "hit", "fight", "kill", "strike", "stab"]),
     ("open", ["open", "force", "break", "kick", "shove"]),  # a stuck door is forced open
     ("search", ["search", "loot", "frisk", "rummage"]),
-    ("look", ["look", "examine"]),
+    ("examine", ["examine", "inspect", "study"]),
+    ("look", ["look"]),
+    ("talk", ["ask", "greet", "speak"]),
     ("move", ["go", "move", "walk", "head", "run", "enter", "north", "south", "east", "west"]),
 ]
 STOPWORDS = {"the", "a", "an", "to", "at", "of"}
@@ -58,12 +60,12 @@ class FakeLLM(LLMPort):
             intent["target_id"] = target
         return intent
 
-    def narrate(self, outcome: TurnOutcome, scene: SceneContext) -> str:
+    def narrate(self, outcome: TurnOutcome, scene: NarratorScene) -> str:
         if outcome.blocked:
             return outcome.blocked
         names = _names(scene)
         lines = [_describe(e, names, scene) for e in outcome.events]
-        if outcome.intent.action == "search" and not any(
+        if outcome.action == "search" and not any(
             e.type in ("hidden_found", "body_searched") for e in outcome.events
         ):
             lines.append("You find nothing.")
@@ -75,6 +77,8 @@ def _matches(words: set[str], *labels: str | None) -> bool:
 
 
 def _target(action: str, words: set[str], scene: SceneContext) -> str | None:
+    if earned := _earned_by(action, words, scene):
+        return earned[0]
     if action in ("move", "unlock", "open"):
         found = [e.exit_id for e in scene.exits if _matches(words, e.direction, e.leads_to)]
         if not found and action != "move":
@@ -84,6 +88,9 @@ def _target(action: str, words: set[str], scene: SceneContext) -> str | None:
         found = [c.creature_id for c in alive if _matches(words, c.creature_id, c.name)]
         if not found and len(alive) == 1:
             found = [alive[0].creature_id]
+    elif action == "examine":
+        found = [i.item_id for i in scene.items if _matches(words, i.item_id, i.name)]
+        found += [c.creature_id for c in scene.creatures if _matches(words, c.creature_id, c.name)]
     elif action == "search":
         # "search" alone searches the room; "search the goblin" or "search the
         # body" searches a creature (resolution refuses a living one).
@@ -115,7 +122,15 @@ def _target(action: str, words: set[str], scene: SceneContext) -> str | None:
     return found[0] if found else None
 
 
-def _names(scene: SceneContext) -> dict[str, str]:
+def _earned_by(action: str, words: set[str], scene: SceneContext) -> list[str]:
+    """Goals this action earns (M8.6) that share a word with the input, other
+    than a creature's name: "greet Wenna" is not asking her for anything."""
+    people = {w for c in scene.creatures for w in re.findall(r"[a-z]+", c.name.lower())}
+    return [c.challenge_id for c in scene.challenges
+            if c.by == action and _matches(words - people - {action, "ask"}, c.goal)]
+
+
+def _names(scene: PerceivedScene) -> dict[str, str]:
     names = {c.creature_id: c.name for c in scene.creatures}
     names |= {m.character_id: m.name for m in scene.party}
     names |= {i.item_id: i.name for i in scene.items}
@@ -125,7 +140,7 @@ def _names(scene: SceneContext) -> dict[str, str]:
     return names
 
 
-def _describe(event, names: dict[str, str], scene: SceneContext) -> str:
+def _describe(event, names: dict[str, str], scene: PerceivedScene) -> str:
     actor = names.get(event.actor_id or "", "")
     match event.type:
         case "moved_to":
@@ -145,7 +160,6 @@ def _describe(event, names: dict[str, str], scene: SceneContext) -> str:
         case "combat_ended":
             return "The fight is over."
         case "check_rolled" if event.skill == "perception":
-            # No DC: it would tell whether anything is hidden here.
             return f"{actor} searches (rolls {event.total})."
         case "hazard_sprung":
             return f"{event.name}!"
@@ -153,11 +167,11 @@ def _describe(event, names: dict[str, str], scene: SceneContext) -> str:
             return f"The {event.source} leaves {names[event.target_id]} unsteady."
         case "saving_throw_rolled":
             result = "dodges" if event.success else "fails to dodge"
-            return f"{actor} {result} ({event.total} vs DC {event.dc})."
+            return f"{actor} {result} (rolls {event.total})."
         case "quest_flag_set":
             return "That worked."
         case "check_rolled":
-            return f"{actor} tries ({event.total} vs DC {event.dc}): " + (
+            return f"{actor} tries (rolls {event.total}): " + (
                 "success." if event.success else "failure."
             )
         case "door_unlocked" if event.method == "mechanism":

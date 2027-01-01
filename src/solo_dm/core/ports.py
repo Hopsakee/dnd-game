@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from solo_dm.core.adventure.schema import Adventure
     from solo_dm.core.state.models import GameState
     from solo_dm.core.turn.outcome import TurnOutcome
-    from solo_dm.core.turn.scene import SceneContext
+    from solo_dm.core.turn.scene import NarratorScene, SceneContext
     from solo_dm.core.turn.session import StoredCampaign, TurnRecord
 
 
@@ -54,8 +54,9 @@ class LLMPort(ABC):
         on the one retry after an invalid intent."""
 
     @abstractmethod
-    def narrate(self, outcome: "TurnOutcome", scene: "SceneContext") -> str:
-        """Describe an outcome Python already decided."""
+    def narrate(self, outcome: "TurnOutcome", scene: "NarratorScene") -> str:
+        """Describe an outcome Python already decided. Both arguments hold only
+        what the player may know (plan 8.3)."""
 
 
 class AdventureSourcePort(ABC):
