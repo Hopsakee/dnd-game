@@ -4,8 +4,8 @@
 
 A solo Dungeons & Dragons 5e engine. Deterministic Python owns all game state and
 rules; a language model only interprets the player's words and narrates outcomes
-Python already decided. See [BUILD_PLAN.md](BUILD_PLAN.md) for the plan and
-milestones.
+Python already decided. See [BUILD_PLAN.md](BUILD_PLAN.md) for the design; what is left
+to do is in Beads.
 
 ## Status
 
