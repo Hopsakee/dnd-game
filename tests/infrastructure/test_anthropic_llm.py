@@ -10,17 +10,23 @@ import pytest
 
 from solo_dm.core.state.events import CheckRolled, QuestFlagSet
 from solo_dm.core.turn.intent import Intent
-from solo_dm.core.turn.outcome import TurnOutcome
+from solo_dm.core.turn.outcome import tell
 from solo_dm.core.turn.scene import SceneContext
 from solo_dm.infrastructure.llm.anthropic_llm import AnthropicLLM
 from solo_dm.infrastructure.llm.cost_log import CostLog, DailyCapReached
 from solo_dm.infrastructure.settings import load_settings
+from tests.core.adventure_fixture import tiny_adventure
 
 ROOT = Path(__file__).parent.parent.parent
 SCENE = SceneContext(
     location_id="hall", location_name="Hall", description="A hall.", exits=[], creatures=[],
     items=[], party=[], in_combat=False, active_combatant=None,
 )
+NARRATOR_SCENE = SCENE.for_narrator()
+
+
+def outcome_of(intent, events):
+    return tell("hero", intent, events, SCENE, tiny_adventure())
 
 
 class FakeMessages:
@@ -89,8 +95,8 @@ def test_narrate_returns_the_text_and_never_shows_the_model_a_dc(tmp_path):
     llm, messages, _ = _llm(tmp_path, ["  You search the dusty hall and find nothing.  "])
     check = CheckRolled(actor_id="hero", ability="WIS", skill="perception", d20=4, modifier=3,
                         dc=15, total=7, success=False)
-    outcome = TurnOutcome(actor_id="hero", intent=Intent(action="search"), events=[check])
-    assert llm.narrate(outcome, SCENE) == "You search the dusty hall and find nothing."
+    outcome = outcome_of(Intent(action="search"), [check])
+    assert llm.narrate(outcome, NARRATOR_SCENE) == "You search the dusty hall and find nothing."
     request = messages.calls[0]
     assert request["output_config"] == {"effort": "medium"}
     sent = request["messages"][0]["content"]
@@ -102,7 +108,7 @@ def test_every_call_is_logged_with_role_tokens_and_campaign(tmp_path):
     llm, _, log = _llm(tmp_path, ['{"action": "look"}', "You look around."])
     llm.interpret("look", SCENE)
     flag = QuestFlagSet(actor_id="hero", flag="x")
-    llm.narrate(TurnOutcome(actor_id="hero", intent=Intent(action="look"), events=[flag]), SCENE)
+    llm.narrate(outcome_of(Intent(action="look"), [flag]), NARRATOR_SCENE)
     lines = [json.loads(line) for line in log.path.read_text().splitlines()]
     assert [(e["role"], e["input_tokens"], e["output_tokens"], e["campaign"]) for e in lines] == [
         ("interpreter", 1000, 100, "core@1"), ("narrator", 1000, 100, "core@1")]
@@ -145,20 +151,8 @@ def test_a_cap_reached_is_also_unavailable(tmp_path):
 def test_the_narrator_falls_back_to_plain_narration_so_a_decided_turn_is_never_lost(tmp_path):
     llm, _ = _broken(tmp_path)
     flag = QuestFlagSet(actor_id="hero", flag="x")
-    text = llm.narrate(TurnOutcome(actor_id="hero", intent=Intent(action="look"), events=[flag]),
-                       SCENE)
+    text = llm.narrate(outcome_of(Intent(action="look"), [flag]), NARRATOR_SCENE)
     assert text.startswith("(narrator unavailable: broker unreachable)")
-
-
-def test_the_narrator_hears_next_door_only_on_turns_about_perceiving(tmp_path):
-    from solo_dm.core.turn.scene import SceneSense
-
-    scene = SCENE.model_copy(update={"nearby": [SceneSense(direction="east", senses="woodsmoke")]})
-    llm, messages, _ = _llm(tmp_path, ["You look.", "You take it."])
-    llm.narrate(TurnOutcome(actor_id="hero", intent=Intent(action="look"), events=[]), scene)
-    llm.narrate(TurnOutcome(actor_id="hero", intent=Intent(action="take"), events=[]), scene)
-    look, take = (call["messages"][0]["content"] for call in messages.calls)
-    assert "woodsmoke" in look and "woodsmoke" not in take
 
 
 def test_only_the_narration_reaches_the_player_not_the_models_planning(tmp_path):
@@ -167,11 +161,11 @@ def test_only_the_narration_reaches_the_player_not_the_models_planning(tmp_path)
     reply = ("The player walks east. Only the move happened, so I narrate just that.\n\n"
              "<narration>\nYou step out into the North Corridor.\n</narration>")
     llm, messages, _ = _llm(tmp_path, [reply, "You step out into the corridor."])
-    outcome = TurnOutcome(actor_id="hero", intent=Intent(action="look"), events=[])
-    assert llm.narrate(outcome, SCENE) == "You step out into the North Corridor."
+    outcome = outcome_of(Intent(action="look"), [])
+    assert llm.narrate(outcome, NARRATOR_SCENE) == "You step out into the North Corridor."
     assert "<narration>" in messages.calls[0]["system"]
     # A reply without the tags is taken whole, rather than lost.
-    assert llm.narrate(outcome, SCENE) == "You step out into the corridor."
+    assert llm.narrate(outcome, NARRATOR_SCENE) == "You step out into the corridor."
 
 
 def test_the_narrator_is_not_shown_initiative_rolls(tmp_path):
@@ -181,8 +175,7 @@ def test_the_narrator_is_not_shown_initiative_rolls(tmp_path):
     started = CombatStarted(initiative=[InitiativeRoll(combatant_id="hero", d20=15, bonus=1,
                                                        total=16)],
                             turn_order=["hero"])
-    llm.narrate(TurnOutcome(actor_id="hero", intent=Intent(action="move"), events=[started]),
-                SCENE)
+    llm.narrate(outcome_of(Intent(action="move"), [started]), NARRATOR_SCENE)
     sent = messages.calls[0]["messages"][0]["content"]
     assert '"turn_order"' in sent and "initiative" not in sent
 

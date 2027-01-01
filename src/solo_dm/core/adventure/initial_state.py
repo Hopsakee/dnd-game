@@ -19,7 +19,7 @@ def initial_state(
     bestiary: Mapping[str, CreatureStatBlock],
 ) -> GameState:
     creatures = [
-        creature_from_stat_block(bestiary[e.srd_ref], e.id, e.location, e.attitude)
+        creature_from_stat_block(bestiary[e.srd_ref], e.id, e.location, e.attitude, e.name)
         for e in adventure.entities
     ]
     own = tuple(i.id for i in adventure.items if i.carried_by == PARTY)

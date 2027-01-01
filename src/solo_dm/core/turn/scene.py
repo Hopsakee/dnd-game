@@ -5,7 +5,7 @@ interpreter nor narrator can leak or target what the party has not seen."""
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from solo_dm.core.adventure.schema import Adventure, Requires
 from solo_dm.core.ports import LoreSnippet
@@ -31,6 +31,8 @@ class SceneCreature(BaseModel):
     attitude: str
     alive: bool
     activity: str | None = None
+    # "the Goblin Warrior", but "Wenna": for the game's own sentences, not the models.
+    in_a_sentence: str = Field(default="", exclude=True)
 
 
 class SceneItem(BaseModel):
@@ -76,6 +78,7 @@ class SceneChallenge(BaseModel):
 
     challenge_id: str
     goal: str
+    by: str | None = None  # the action that earns it without a roll (M8.6)
     creature_id: str | None = None  # set when the attempt is aimed at a creature
 
 
@@ -98,14 +101,16 @@ class SceneTurn(BaseModel):
     narration: str
 
 
-class SceneContext(BaseModel):
+class PerceivedScene(BaseModel):
+    """What the party can perceive. Both models get every field here, so a field
+    that can name something the player has not earned belongs in SceneContext."""
+
     location_id: str
     location_name: str
     description: str
     exits: list[SceneExit]
     nearby: list[SceneSense] = []
     hazards: list[SceneHazard] = []
-    challenges: list[SceneChallenge] = []
     creatures: list[SceneCreature]
     companions: list[SceneCompanion] = []
     items: list[SceneItem]
@@ -118,6 +123,28 @@ class SceneContext(BaseModel):
     # The last few turns (Azzinax play test, 2026-11-14), so the story keeps to
     # what it already said. Filled by the session; never changes outcomes.
     recent: list[SceneTurn] = []
+
+
+class NarratorScene(PerceivedScene):
+    """The narrator's scene: no goals, and the earned texts that belong here (M8.6)."""
+
+    known: list[str] = []
+
+
+class SceneContext(PerceivedScene):
+    """The interpreter's scene: with the goals the player's words may aim at."""
+
+    challenges: list[SceneChallenge] = []
+
+    def for_narrator(self, known: list[str] | None = None) -> NarratorScene:
+        seen = {name: getattr(self, name) for name in PerceivedScene.model_fields}
+        return NarratorScene(**seen, known=known or [])
+
+    def without_goal(self, target_id: str | None) -> str | None:
+        """The target as the player may know it: a challenge's creature (or None)
+        instead of the challenge, whose id can give its goal away."""
+        creature_of = {c.challenge_id: c.creature_id for c in self.challenges}
+        return creature_of.get(target_id, target_id)
 
     def valid_ids(self) -> set[str]:
         held = {i.item_id for m in self.party for i in m.inventory}
@@ -152,6 +179,16 @@ def open_challenges(state: GameState, adventure: Adventure) -> list[tuple[str | 
              for c in adventure.entity(creature.creature_id).checks]
     return [(who, c) for who, c in here if c.on_success.set_flag not in state.quest_flags
             and holds(state, c.requires)]
+
+
+def earned_texts(state: GameState, adventure: Adventure, everywhere: bool = False) -> list[str]:
+    """The texts the party has earned (M8.6), looked up by flag: those earned in
+    this place or from a creature here, or all of them."""
+    places = [(loc.id, loc.checks) for loc in adventure.locations]
+    places += [(state.creatures[e.id].location, e.checks) for e in adventure.entities]
+    return [c.on_success.reveals for place, checks in places for c in checks
+            if c.on_success.reveals and c.on_success.set_flag in state.quest_flags
+            and (everywhere or place == state.party_location)]
 
 
 def holds(state: GameState, requires: Requires) -> bool:
@@ -192,7 +229,7 @@ def build_scene(state: GameState, adventure: Adventure) -> SceneContext:
             and h.id not in state.sprung_hazards
         ],
         challenges=[
-            SceneChallenge(challenge_id=c.id, goal=c.goal, creature_id=creature_id)
+            SceneChallenge(challenge_id=c.id, goal=c.goal, by=c.by, creature_id=creature_id)
             for creature_id, c in open_challenges(state, adventure)
         ],
         creatures=[
@@ -200,6 +237,7 @@ def build_scene(state: GameState, adventure: Adventure) -> SceneContext:
                 creature_id=c.creature_id, name=c.name, attitude=c.attitude, alive=c.alive,
                 activity=adventure.entity(c.creature_id).activity
                 if c.alive and c.attitude != "hostile" else None,
+                in_a_sentence=c.in_a_sentence(),
             )
             for c in state.creatures.values()
             if c.location == location.id

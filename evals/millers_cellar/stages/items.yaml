@@ -6,7 +6,7 @@ items:
 # Wenna's reward: the potion, or 5 sp for a hero who asks to be paid; not both.
 - id: healing_potion
   name: Potion of Healing
-  description: A small flask of red liquid Wenna offers.
+  description: A small flask of red liquid that Wenna holds out.
   location: yard
   effect:
     heal: 2d4+2
@@ -16,13 +16,15 @@ items:
     not_flags: [took_pay]
 - id: wennas_pay
   name: Wenna's Silver
-  description: Five silver pieces Wenna pays instead, if the hero asks to be paid.
+  description: Five silver pieces on the rim of the water wheel.
   location: yard
   coins:
     sp: 5
   on_take:
     set_flag: took_pay
+  # Only there once she has offered it: the list must not give it away.
   requires:
+    flags: [pay_offered]
     not_flags: [took_potion]
 - id: handaxe
   name: Rusty Handaxe

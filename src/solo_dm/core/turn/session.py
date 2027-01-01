@@ -10,10 +10,20 @@ from solo_dm.core.state.apply import apply_events
 from solo_dm.core.state.events import Event
 from solo_dm.core.state.models import GameState
 from solo_dm.core.turn.intent import Intent
-from solo_dm.core.turn.outcome import TurnOutcome
+from solo_dm.core.turn.outcome import earned_now, tell
 from solo_dm.core.turn.resolve import resolve_intent
-from solo_dm.core.turn.scene import SceneContext, SceneTurn, build_scene, scene_tags
+from solo_dm.core.turn.scene import (
+    NarratorScene,
+    SceneContext,
+    SceneTurn,
+    build_scene,
+    earned_texts,
+    scene_tags,
+)
 
+# Next-door smells and sounds go to the narrator only on turns about perceiving;
+# otherwise it repeats them every turn (play-test flag 8, 2026-11-13).
+SENSING_ACTIONS = {"move", "look", "search"}
 RECENT_TURNS = 3  # earlier turns the models see, for continuity
 
 COMPOUND_NOTE = "(Only the first action was done.)"
@@ -107,18 +117,26 @@ class GameSession:
             narration = f"{resolution.blocked.rstrip('.')}, {NO_RULE_HINT}"
             return self._record(actor_id, player_input, intent, None, [], narration)
         self.state = apply_events(self.state, resolution.events)
-        outcome = TurnOutcome(
-            actor_id=actor_id, intent=intent, events=resolution.events,
-            blocked=resolution.blocked, player_input=player_input,
-        )
-        narration = self._llm.narrate(outcome, self._narration_scene(intent))
+        outcome = tell(actor_id, intent, resolution.events, scene, self.adventure,
+                       blocked=resolution.blocked, player_input=player_input)
+        narration = self._llm.narrate(
+            outcome, self._narration_scene(intent, earned_now(resolution.events, self.adventure)))
         if intent.compound:
             narration = f"{narration} {COMPOUND_NOTE}"
         return self._record(actor_id, player_input, intent, None, resolution.events, narration)
 
-    def _narration_scene(self, intent: Intent) -> SceneContext:
-        """The scene after the turn, plus lore the interpreter asked for (plan 3.8)."""
-        scene = self.scene()
+    def earned_in(self, record: TurnRecord) -> list[str]:
+        """The texts a turn earned, which the screens show word for word (M8.6)."""
+        return earned_now(record.events, self.adventure)
+
+    def _narration_scene(self, intent: Intent, just_earned: list[str]) -> NarratorScene:
+        """The scene after the turn, without goals; plus lore the interpreter asked
+        for (plan 3.8), and what the party has learnt here, or everywhere when the
+        player asks what they know. Not a text earned this turn: the game prints it itself."""
+        known = earned_texts(self.state, self.adventure, everywhere=bool(intent.lore_query))
+        scene = self.scene().for_narrator([t for t in known if t not in just_earned])
+        if intent.action not in SENSING_ACTIONS:
+            scene = scene.model_copy(update={"nearby": []})
         if self._lore is None or not intent.lore_query:
             return scene
         extra = [s for s in self._lore.search(intent.lore_query) if s not in scene.lore]
@@ -168,10 +186,11 @@ class GameSession:
 def describe_intent(intent: Intent, scene: SceneContext) -> str:
     """An intent in plain words, from the scene's names, to ask back with."""
     names = {e.exit_id: f"the way {e.direction}" for e in scene.exits}
-    names |= {c.creature_id: f"the {c.name}" for c in scene.creatures}
+    names |= {c.creature_id: c.in_a_sentence for c in scene.creatures}
     names |= {i.item_id: f"the {i.name}" for i in scene.items}
     names |= {i.item_id: f"the {i.name}" for m in scene.party for i in m.inventory}
-    target = names.get(intent.target_id or "", "")
+    names |= {w.weapon_id: f"the {w.name}" for m in scene.party for w in m.weapons}
+    target = names.get(scene.without_goal(intent.target_id or intent.item_id) or "", "")
     exit_ = next((e for e in scene.exits if e.exit_id == intent.target_id), None)
     if intent.action == "ability_check":
         how = (intent.skill or intent.ability or "an ability").replace("_", " ")
@@ -180,11 +199,13 @@ def describe_intent(intent: Intent, scene: SceneContext) -> str:
         "move": f"go {exit_.direction}" if exit_ else "go somewhere",
         "attack": "attack", "take": "take", "use_item": "use", "open": "open",
         "unlock": "unlock", "talk": "talk to", "look": "look around", "search": "search",
+        "examine": "examine", "wield": "wield",
     }[intent.action]
     if intent.action in ("move", "look"):
         return verb
-    if intent.action == "search" and not target:
-        target = "the room"
+    if not target:
+        target = {"search": "the room", "talk": "someone", "examine": "something"}.get(
+            intent.action, "")
     return f"{verb} {target}".strip()
 
 
@@ -194,7 +215,7 @@ def clarifying_question(scene: SceneContext) -> str:
     options = [f"go {e.direction}" for e in scene.exits]
     for c in scene.creatures:
         if not c.alive:
-            options.append(f"search the {c.name}")
+            options.append(f"search {c.in_a_sentence}")
         elif c.attitude == "hostile":
             options.append(f"attack {c.name}")
         else:

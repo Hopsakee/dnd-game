@@ -20,10 +20,18 @@ One entry per creature, not per kind: two goblin warriors are `goblin_1` and
   Check that folder, do not assume a monster is there because it is in the SRD.
 - `location`: a place id from `map.yaml`. A creature the book places at a
   corridor letter goes in that corridor.
+- **People count.** Anyone in the text the hero can talk to (the quest-giver,
+  a villager, a prisoner) is a creature, not a sentence in the room's
+  description: `srd_ref: commoner` unless the book gives a stat block, their
+  own `name`, usually `friendly`, and an `activity`. What they tell when asked
+  is a challenge at them (skill `challenges`), never in `activity`.
+- `name`: only for someone with a name of their own, as the hero would learn it
+  on meeting them. Without it the game shows the stat block's name.
 - `attitude`: `hostile` when it attacks on sight; `indifferent` when it talks,
   waits or ignores the hero first; `friendly` when it helps.
 - `activity`: what it is doing when the hero arrives ("sits at the table
-  counting coins"), in your words. Shown until it turns hostile.
+  counting coins"), in your words. Shown until it turns hostile, to everyone who
+  walks in: only what can be seen.
 - `group`: creatures that fight together get the same group: attack one and all
   turn hostile. Ask Jelle when the book does not say whether a lurking creature
   joins a fight.

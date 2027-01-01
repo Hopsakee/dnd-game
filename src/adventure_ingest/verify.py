@@ -1,6 +1,7 @@
 """verify, the hard gate (BUILD_PLAN M8): an adventure folder the converter is
 not done with until this returns no problems."""
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -29,6 +30,7 @@ def verify(folder: Path, srd: Path) -> list[str]:
     problems += one_sided_locks(adventure)
     problems += missing_stat_blocks(adventure, folder, srd)
     problems += out_of_reach(adventure)
+    problems += difficulties_told(adventure)
     if (folder / "map.yaml").is_file():
         problems += disagreements_with_the_map(adventure, load_map(folder / "map.yaml"))
     return problems
@@ -77,9 +79,34 @@ def out_of_reach(adventure: Adventure) -> list[str]:
     tasks = [(lock.exit, lock.force_dc, "force") for lock in adventure.locks]
     tasks += [(lock.exit, lock.pick_dc, "pick") for lock in adventure.locks]
     tasks += [(c.id, min(c.dc, c.retry_dc or c.dc) if c.dc else None, "succeed")
-              for placed in (*adventure.locations, *adventure.entities) for c in placed.checks]
+              for c in adventure.challenges()]
     return [f"'{name}' needs DC {dc} to {verb}; a level-1 hero rolls {BEST_ROLL} at most"
             for name, dc, verb in tasks if dc is not None and dc > BEST_ROLL]
+
+
+A_DIFFICULTY = re.compile(r"\bDC\b|\bdifficulty class\b", re.IGNORECASE)
+
+
+def difficulties_told(adventure: Adventure) -> list[str]:
+    """A DC only steers the game (BUILD_PLAN 8.3): no text the player reads, or
+    the narrator tells from, holds one. Every text counts but a goal, which only
+    the interpreter sees, so a new field of the schema is covered too."""
+    def texts(value, owner: str):
+        if isinstance(value, str):
+            yield owner, value
+        elif isinstance(value, dict):
+            owner = value.get("id", owner)
+            for name, inner in value.items():
+                if name != "goal":
+                    yield from texts(inner, owner)
+        elif isinstance(value, list):
+            for inner in value:
+                yield from texts(inner, owner)
+
+    found = [(owner, A_DIFFICULTY.search(text))
+             for owner, text in texts(adventure.model_dump(mode="json"), adventure.id)]
+    return [f"'{owner}' tells the player a difficulty: '{match[0]}'"
+            for owner, match in found if match]
 
 
 def missing_stat_blocks(adventure: Adventure, folder: Path, srd: Path) -> list[str]:

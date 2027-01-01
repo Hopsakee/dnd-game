@@ -6,9 +6,8 @@ start_location: yard
 locations:
 - id: yard
   name: Mill Yard
-  description: 'Dusk over the mill yard. Wenna, the miller''s daughter, waits by the water
-    wheel. At the east side of the yard a hatch opens on worn stone stairs leading down into
-    the cellar.
+  description: 'Dusk over the mill yard, where a water wheel turns against the mill. At the
+    east side of the yard a hatch opens on worn stone stairs leading down into the cellar.
 
     '
 - id: room1
@@ -20,8 +19,8 @@ locations:
 - id: room2
   name: Millstone Room
   description: 'A great millstone rests on its axle in the middle of the room; the shaft above
-    it runs up into the mill. A ladder with rotten rungs leads up to a plank loft. A sturdy
-    oak door with an iron lock stands in the west wall, and a door leads south.
+    it runs up into the mill. A ladder leads up to a plank loft. A sturdy oak
+    door with an iron lock stands in the west wall, and a door leads south.
 
     '
   # The way up to a place inside this room: not on the map (BUILD_PLAN M8.5).

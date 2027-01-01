@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from solo_dm.core.adventure.map_schema import AdventureMap
 from solo_dm.core.adventure.schema import Adventure
 from solo_dm.core.state.models import GameState
-from solo_dm.core.turn.scene import SceneExit
+from solo_dm.core.turn.scene import SceneCreature, SceneExit
 
 # Typed often, so short (play-test flag 10, 2026-11-13). Only the first word is
 # expanded: "a goblin" is "attack goblin".
@@ -28,6 +28,13 @@ def exit_label(e: SceneExit) -> str:
     state = ", locked" if e.locked else ", stuck" if e.stuck else ""
     door = "door, " if e.door else ""
     return f"{e.direction} ({door}{e.leads_to or 'unexplored'}{state})"
+
+
+def creature_label(c: SceneCreature) -> str:
+    """'Wenna (waits by the water wheel)': who is here and what they are doing,
+    which a room's description leaves out (M8.6)."""
+    doing = "dead" if not c.alive else c.activity
+    return f"{c.name} ({doing})" if doing else c.name
 
 
 class MapRoom(BaseModel):

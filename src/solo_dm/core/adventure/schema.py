@@ -45,9 +45,13 @@ class OnEnter(SetFlag):
 
 
 class ChallengeSuccess(SetFlag):
-    """What success sets, and where it puts the party (M8.5: onto the platform)."""
+    """What success sets, where it puts the party (M8.5: onto the platform), and
+    what it tells the player (M8.6)."""
 
     move_to: str | None = None
+    # The text this earns, written for the player and shown word for word. It
+    # leaves the adventure only once the flag is set, so the flag is its own.
+    reveals: str | None = None
 
 
 class FailureDamage(AdventureModel):
@@ -57,14 +61,20 @@ class FailureDamage(AdventureModel):
     damage_type: str
 
 
+EarnedBy = Literal["talk", "search", "examine"]
+
+
 class CheckConsequence(AdventureModel):
-    """A challenge: a goal the party can attempt here or with a creature, and the
-    check the book sets for it. The models see the goal, and any attempt at it
-    rolls this check (Azzinax play test, 2026-11-14)."""
+    """A challenge: a goal the party can attempt here or with a creature, and how
+    the book lets them reach it. With an `ability` any attempt at the goal rolls
+    that check (Azzinax play test, 2026-11-14); without a roll, `by` says which
+    action earns it (M8.6: asking Hye-young to be paid). Only the interpreter
+    sees the goal: it may name what the player has yet to earn."""
 
     id: str
     goal: str  # what the attempt achieves, e.g. "get onto the platform and free Min-soo"
-    ability: Ability
+    ability: Ability | None = None
+    by: EarnedBy | None = None
     skill: str | None = None
     # The DC the adventure states, if it states one (M7); otherwise Python sets it
     # from the interpreter's task category, as for any fallback (plan 3.7).
@@ -74,6 +84,16 @@ class CheckConsequence(AdventureModel):
     on_failure: FailureDamage | None = None
     # The DC of every attempt after a failed one (M8.5: DC 5 on the platform).
     retry_dc: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def _a_roll_or_an_action(self) -> "CheckConsequence":
+        if (self.ability is None) == (self.by is None):
+            raise ValueError("a challenge takes either an ability to roll or the action "
+                             "that earns it (by)")
+        if self.by is not None and (self.skill or self.dc or self.retry_dc or self.on_failure):
+            raise ValueError("a challenge earned by an action has no roll, so no skill, dc, "
+                             "retry_dc or on_failure")
+        return self
 
 
 class ItemUse(AdventureModel):
@@ -154,6 +174,8 @@ class Location(AdventureModel):
 class EntityPlacement(AdventureModel):
     id: str
     srd_ref: str
+    # A person's own name (M8.6: Wenna, a commoner); without it the stat block's.
+    name: str | None = None
     location: str
     attitude: Attitude
     tags: tuple[str, ...] = ()
@@ -280,6 +302,14 @@ class Adventure(AdventureModel):
     def entity(self, entity_id: str) -> EntityPlacement | None:
         return next((e for e in self.entities if e.id == entity_id), None)
 
+    def challenges(self) -> list[CheckConsequence]:
+        return [c for placed in (*self.locations, *self.entities) for c in placed.checks]
+
+    def reveals(self, flag: str) -> str | None:
+        """The text earned with this flag (M8.6), if there is one."""
+        return next((c.on_success.reveals for c in self.challenges()
+                     if c.on_success.set_flag == flag), None)
+
     def hidden_in(self, location_id: str) -> list[tuple[str, int]]:
         """(id, dc) of every hidden item and exit placed in this location."""
         items = [(i.id, i.hidden.dc) for i in self.items
@@ -300,8 +330,7 @@ def _reference_problems(adventure: Adventure) -> list[str]:
         *[h.id for loc in adventure.locations for h in loc.hazards],
         *[e.id for e in adventure.entities],
         *[i.id for i in adventure.items],
-        *[c.id for loc in adventure.locations for c in loc.checks],
-        *[c.id for e in adventure.entities for c in e.checks],
+        *[c.id for c in adventure.challenges()],
     ]
     problems = [f"duplicate id '{i}'" for i, n in Counter(all_ids).items() if n > 1]
     problems += [f"'{i}' is reserved for the party's money" for i in all_ids if i == "coins"]
@@ -318,7 +347,7 @@ def _reference_problems(adventure: Adventure) -> list[str]:
         ]
     entities = {e.id for e in adventure.entities}
     problems += [f"'{c.id}' moves to unknown location '{c.on_success.move_to}'"
-                 for placed in (*adventure.locations, *adventure.entities) for c in placed.checks
+                 for c in adventure.challenges()
                  if c.on_success.move_to is not None and c.on_success.move_to not in locations]
     for item in adventure.items:
         if item.location is None and item.carried_by is None:
@@ -342,14 +371,14 @@ def _reference_problems(adventure: Adventure) -> list[str]:
     for loc in adventure.locations:
         problems += [f"'{loc.id}' uses unknown item '{u.item}'"
                      for u in loc.uses if u.item is not None and u.item not in items]
-    flags = {i.on_take.set_flag for i in adventure.items if i.on_take} | {
-        u.set_flag for loc in adventure.locations for u in loc.uses
-    } | {
-        c.on_success.set_flag
-        for placed in (*adventure.locations, *adventure.entities)
-        for c in placed.checks
-    }
-    flags |= {e.set_flag for loc in adventure.locations for e in loc.on_enter}
+    setters = [i.on_take.set_flag for i in adventure.items if i.on_take]
+    setters += [s.set_flag for loc in adventure.locations for s in (*loc.uses, *loc.on_enter)]
+    setters += [c.on_success.set_flag for c in adventure.challenges()]
+    flags = set(setters)
+    problems += [f"'{c.id}' reveals a text, so its flag '{c.on_success.set_flag}' "
+                 "must be set by nothing else"
+                 for c in adventure.challenges()
+                 if c.on_success.reveals and setters.count(c.on_success.set_flag) > 1]
     for owner, requires in _requirements(adventure):
         problems += [f"'{owner}' requires unknown creature '{c}'"
                      for c in requires.defeated if c not in entities]
@@ -365,8 +394,7 @@ def _reference_problems(adventure: Adventure) -> list[str]:
 
 def _requirements(adventure: Adventure) -> list[tuple[str, Requires]]:
     """(owner, requires) of every guard in the adventure."""
-    found = [(c.id, c.requires) for placed in (*adventure.locations, *adventure.entities)
-             for c in placed.checks]
+    found = [(c.id, c.requires) for c in adventure.challenges()]
     found += [(i.id, i.requires) for i in adventure.items]
     found += [(loc.id, g.requires) for loc in adventure.locations
               for g in (*loc.uses, *loc.on_enter)]

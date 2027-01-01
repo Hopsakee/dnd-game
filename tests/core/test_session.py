@@ -2,7 +2,7 @@ from solo_dm.core.adventure.initial_state import initial_state
 from solo_dm.core.turn.session import GameSession
 
 from ..fakes import FixedDice, ScriptedLLM
-from .adventure_fixture import BESTIARY, tiny_adventure
+from .adventure_fixture import ADVENTURE, BESTIARY, tiny_adventure
 from .builders import fighter
 
 
@@ -92,3 +92,15 @@ def test_the_narrator_hears_the_last_three_turns():
     _, scene = llm.narrated[-1]
     assert [(t.player_input, t.narration) for t in scene.recent] == [
         ("two", "narration 2"), ("three", "narration 3"), ("four", "narration 4")]
+
+
+def test_the_narrator_hears_next_door_only_on_turns_about_perceiving():
+    hall, den, shrine = ADVENTURE["locations"]
+    adventure = tiny_adventure(locations=[hall, {**den, "senses": "woodsmoke"}, shrine])
+    llm = ScriptedLLM([{"action": "look"}, {"action": "unlock", "target_id": "hall_to_den"}])
+    session = GameSession(adventure, initial_state(adventure, [fighter()], BESTIARY), llm,
+                          FixedDice([]))
+    session.play_turn("hero", "look")
+    session.play_turn("hero", "unlock the way east")
+    look, unlock = (scene.nearby for _, scene in llm.narrated)
+    assert [n.senses for n in look] == ["woodsmoke"] and unlock == []

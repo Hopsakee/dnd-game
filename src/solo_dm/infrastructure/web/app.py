@@ -50,7 +50,12 @@ from starlette.responses import FileResponse, RedirectResponse, Response
 from starlette.staticfiles import StaticFiles
 
 from solo_dm.core.ports import CampaignSummary
-from solo_dm.core.turn.player_view import exit_label, expand_shortcut, revealed_map
+from solo_dm.core.turn.player_view import (
+    creature_label,
+    exit_label,
+    expand_shortcut,
+    revealed_map,
+)
 from solo_dm.core.turn.scene import SceneContext
 from solo_dm.core.turn.session import GameSession, TurnRecord
 from solo_dm.infrastructure.adventures.yaml_adventure_source import PlayerMapFile
@@ -151,7 +156,7 @@ def create_web_app(services: WebServices) -> FastHTML:
         if session is None:
             return not_found(campaign_id)
         log = [P(session.adventure.title, cls="muted")]
-        log += [turn_entry(t) for t in session.turns]
+        log += [turn_entry(t, session.earned_in(t)) for t in session.turns]
         return page(
             session.adventure.title,
             campaign_nav(campaign_id, "play"),
@@ -258,7 +263,7 @@ def handle_line(session: GameSession, services: WebServices, line: str) -> list:
     except LLMUnavailable as unavailable:
         return [info(line, P(f"No answer from the model ({unavailable}). "
                              "Nothing happened; try again.", cls="warn"))]
-    entries = [turn_entry(record)]
+    entries = [turn_entry(record, session.earned_in(record))]
     after = session.scene()
     if session.state.party_location != location_before:
         entries.append(Div(room_view(after), cls="entry room-entry"))
@@ -285,8 +290,10 @@ def map_panel(session: GameSession, services: WebServices, campaign_id: int | No
     return Div(*parts, Details(Summary("Schematic map"), node))
 
 
-def turn_entry(record: TurnRecord):
-    return Div(P(record.player_input, cls="you"), P(record.narration, cls="dm"), cls="entry")
+def turn_entry(record: TurnRecord, earned: list[str]):
+    """A turn, and the texts it earned word for word, as a room's description is."""
+    return Div(P(record.player_input, cls="you"), P(record.narration, cls="dm"),
+               *[P(text.strip(), cls="dm earned") for text in earned], cls="entry")
 
 
 def info(line: str, body):
@@ -305,8 +312,7 @@ def room_view(scene: SceneContext):
     parts = [P(Span(scene.location_name, cls="room-name")),
              P(scene.description.strip()), P(f"Exits: {exits}")]
     if scene.creatures:
-        parts.append(P("Here: " + ", ".join(
-            c.name + ("" if c.alive else " (dead)") for c in scene.creatures)))
+        parts.append(P("Here: " + ", ".join(creature_label(c) for c in scene.creatures)))
     if scene.items:
         parts.append(P("Items: " + ", ".join(i.name for i in scene.items)))
     if scene.hazards:

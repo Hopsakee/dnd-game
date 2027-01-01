@@ -27,7 +27,7 @@ def test_eval_writes_its_report_next_to_the_conversion(gold, capsys):
     gold.edit("adventure.yaml", lambda a: a["entities"][0].update(location="room1"))
     assert main(["eval", str(gold.path), str(GOLD)]) == 0
     report = (gold.path / "eval.md").read_text()
-    assert "| monsters | 0.67 | 0.67 | 1 | 1 |" in report
+    assert "| monsters | 0.75 | 0.75 | 1 | 1 |" in report
     assert "- extra: goblin_warrior in room1" in report
     assert "monsters" in capsys.readouterr().out
 

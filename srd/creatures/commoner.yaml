@@ -1,0 +1,16 @@
+# SRD 5.2 "Commoner" (CR 0): the stat block for a person to talk to (M8.6).
+# Their own name goes on the entity: {srd_ref: commoner, name: Wenna}.
+stat_block_id: commoner
+name: Commoner
+armor_class: 10
+hit_points: 4           # 1d8
+initiative_bonus: 0
+abilities: {STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10}
+attacks:
+  - name: Club
+    attack_bonus: 2
+    damage_dice: 1d4
+    damage_modifier: 0
+    damage_type: bludgeoning
+not_implemented:
+  - "Training (proficiency in one skill)"

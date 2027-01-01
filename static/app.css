@@ -93,6 +93,9 @@ details#room summary { cursor: pointer; font-weight: bold; }
   font-size: 0.95rem;
 }
 #log .you::before { content: "› "; }
+
+/* A text the player earned, word for word from the adventure. */
+#log .earned { border-left: 3px solid var(--accent); padding-left: 0.7rem; }
 #log .room-entry {
   border-left: 3px solid var(--line);
   padding-left: 0.6rem;

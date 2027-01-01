@@ -79,7 +79,10 @@ def adventure_facts(folder: Path) -> dict[str, Counter]:
 
     def check(c, at: str) -> str:
         skill = f" ({c.skill})" if c.skill else ""
-        fact = f"{c.ability}{skill} DC {c.dc} at {at}"
+        how = f"earned by {c.by}" if c.by else f"{c.ability}{skill} DC {c.dc}"
+        fact = f"{how} at {at}"
+        if c.on_success.reveals is not None:
+            fact += ", tells something"
         if c.requires.defeated:
             fact += f", after defeating {len(c.requires.defeated)}"
         if c.retry_dc is not None:

@@ -73,7 +73,8 @@ read a crowded part, render a crop larger with `pymupdf` and read that picture.
   own words: the room, its exits as the book describes them (wall and kind of
   door). Leave out creatures (they move and die; they have their own field),
   anything hidden (it has its own field and DC) and anything the hero has not
-  yet learnt.
+  yet learnt or must earn: what someone pays or knows when asked, what a closer
+  look shows, what a thing does ("a rotten ladder" gives the fall away). No DC.
 - `senses`: what can be heard or smelt from next door, only for things that do
   not change in play (water, smoke).
 - `hidden_exits`: `{opening id: DC}` for a secret door found by searching.
