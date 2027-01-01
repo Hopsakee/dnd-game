@@ -5,6 +5,7 @@ armor_class: 15
 hit_points: 10          # 3d6
 initiative_bonus: 2
 abilities: {STR: 8, DEX: 15, CON: 10, INT: 10, WIS: 8, CHA: 8}
+challenge_rating: "1/4"
 attacks:
   - name: Scimitar
     attack_bonus: 4

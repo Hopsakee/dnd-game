@@ -74,3 +74,13 @@ What play tests, trial conversions and extraction showed. The decisions that cam
 - The two models judge differently what could plausibly work: doing a handstand to be paid was worth a roll to Haiku, and not to Sonnet.
 
 **Gold Azzinax against the rule.** Besides Hye-young's payment three more things gave something away: the cracked ceiling in the description of the cave entrance (the falling rocks are to be noticed, DC 10), and the ids `cursed_warhammer` and `ring_of_safety`, which the narrator sees. Not solved: a cursed weapon's `-1d4 damage` shows in the inventory as soon as it is taken.
+
+## M8, spoiler-free: findings
+
+**Trial conversion of Azzinax, with nobody to ask (2027-01-01).** Headless, Fable as the converter and Opus as the checker, 11 minutes, 73 turns, $5.42 at list price (the trial of 2026-11-16: 7 minutes, $2.21, without a checker). It asked nothing, its last message names nothing from the book, and `verify` and `check trace` pass. The copy of dnd-game it worked in had no gold and no plan, and its transcript shows it read only the book, the test book and the schemas.
+- **Sorting: 20 of 20 facts as the book has them.** At first 19: the gold's words for the empty grave did not match its phrasing ("no coffin, no bones"), so the pattern is now wider.
+- **Eval: one real difference.** Items, locks, hazards and the goal score 1.00. The passage that runs off the map became a corridor of its own, where the gold makes it an opening: recall 0.93 on links and openings. The rest is extra, not wrong: the children, the freeing of the boy and the spirit as people to talk to.
+- That one corridor renumbered all later ones, and the eval then gave links 0.40. It now knows a corridor by its cells on the map.
+- **The checker found 10 things; 3 led to a fix** (a potion still on offer after the pay was asked, the boy's screams not heard on entering, a history nobody could ask for), 3 were rejected with the passage, 4 are engine gaps. None was invented.
+- Rules added to the skills: a passage off the map's edge, whose cell an archway is, a check that blocks the only way. To the agent: one command per call (nine were refused), and no hint about a gap in the last message. Not yet tried in a run.
+- Not tested: a book without a gold. That is Jelle's own conversion of The Goblin Cave.

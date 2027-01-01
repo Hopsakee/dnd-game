@@ -3,11 +3,11 @@ in-memory SQLite FTS5 table (plan 3.8). Built from the files at every start, so
 a changed file is picked up the next time the game starts."""
 
 import re
-import sqlite3
 from collections.abc import Iterable
 from pathlib import Path
 
 import yaml
+from sqlite_utils import Database
 
 from solo_dm.core.ports import LorePort, LoreSnippet
 
@@ -38,17 +38,14 @@ def read_lore_file(path: Path) -> LoreSnippet:
 
 class FtsLoreIndex(LorePort):
     def __init__(self, lore_dir: Path) -> None:
-        self._db = sqlite3.connect(":memory:")
-        # porter: "fires" finds "fire", "goblins" finds "goblin".
-        self._db.execute(
-            "create virtual table lore using fts5(topic, tags, text,"
-            " tokenize='porter unicode61')"
-        )
         self._snippets = [read_lore_file(p) for p in sorted(lore_dir.glob("*.md"))]
-        self._db.executemany(
-            "insert into lore (rowid, topic, tags, text) values (?, ?, ?, ?)",
-            [(n, s.topic, " ".join(s.tags), s.text) for n, s in enumerate(self._snippets)],
-        )
+        self._lore = Database(memory=True).table("lore")
+        self._lore.create({"id": int, "topic": str, "tags": str, "text": str}, pk="id")
+        self._lore.insert_all(
+            {"id": n, "topic": s.topic, "tags": " ".join(s.tags), "text": s.text}
+            for n, s in enumerate(self._snippets))
+        # porter: "fires" finds "fire", "goblins" finds "goblin".
+        self._lore.enable_fts(["topic", "tags", "text"], tokenize="porter unicode61")
 
     def search(self, query: str | None = None, tags: Iterable[str] = ()) -> list[LoreSnippet]:
         wanted = set(tags)
@@ -64,8 +61,7 @@ class FtsLoreIndex(LorePort):
         words = [w for w in re.findall(r"\w+", query.lower()) if w not in STOPWORDS]
         if not words:
             return []
-        rows = self._db.execute(
-            "select rowid from lore where lore match ? order by bm25(lore) limit ?",
-            (" OR ".join(f'"{w}"' for w in words), QUERY_MATCHES),
-        ).fetchall()
-        return [self._snippets[rowid] for (rowid,) in rows]
+        # Best match first.
+        rows = self._lore.search(" OR ".join(f'"{w}"' for w in words), columns=["id"],
+                                 limit=QUERY_MATCHES)
+        return [self._snippets[row["id"]] for row in rows]

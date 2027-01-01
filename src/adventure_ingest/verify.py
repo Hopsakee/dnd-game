@@ -4,20 +4,28 @@ not done with until this returns no problems."""
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
-import yaml
 from pydantic import ValidationError
 
+from adventure_ingest.assemble import load_yaml
 from adventure_ingest.stat_blocks import find_stat_block
 from solo_dm.core.adventure.map_schema import AdventureMap
-from solo_dm.core.adventure.schema import Adventure, Lock, Requires
-from solo_dm.core.state.models import CreatureStatBlock
+from solo_dm.core.adventure.schema import (
+    FORCING,
+    PICKING,
+    SEARCHING,
+    Adventure,
+    Lock,
+    Requires,
+)
+from solo_dm.core.state.models import AbilityScores, CreatureStatBlock
 
 
 def verify(folder: Path, srd: Path) -> list[str]:
     try:
         adventure = Adventure.model_validate(
-            yaml.safe_load((folder / "adventure.yaml").read_text()))
+            load_yaml(folder / "adventure.yaml"))
     except ValidationError as invalid:
         return [f"adventure.yaml: {e['msg']} at {'.'.join(map(str, e['loc']))}"
                 for e in invalid.errors()]
@@ -29,7 +37,7 @@ def verify(folder: Path, srd: Path) -> list[str]:
     problems += keys_behind_their_locks(adventure)
     problems += one_sided_locks(adventure)
     problems += missing_stat_blocks(adventure, folder, srd)
-    problems += out_of_reach(adventure)
+    problems += beyond_one_hero(adventure, srd)
     problems += difficulties_told(adventure)
     if (folder / "map.yaml").is_file():
         problems += disagreements_with_the_map(adventure, load_map(folder / "map.yaml"))
@@ -37,7 +45,7 @@ def verify(folder: Path, srd: Path) -> list[str]:
 
 
 def load_map(path: Path) -> AdventureMap:
-    return AdventureMap.model_validate(yaml.safe_load(path.read_text()))
+    return AdventureMap.model_validate(load_yaml(path))
 
 
 def disagreements_with_the_map(adventure: Adventure, adventure_map: AdventureMap) -> list[str]:
@@ -69,19 +77,45 @@ def disagreements_with_the_map(adventure: Adventure, adventure_map: AdventureMap
     return problems
 
 
-# A natural 20 plus the best level-1 modifier (+3, a 16 in the standard array)
-# and proficiency (+2).
-BEST_ROLL = 25
+# Who plays alone: the pre-made character the game starts with.
+HERO = "fighter_level_1"
 
 
-def out_of_reach(adventure: Adventure) -> list[str]:
-    """Every obstacle can be passed by a level-1 hero's own rolls."""
-    tasks = [(lock.exit, lock.force_dc, "force") for lock in adventure.locks]
-    tasks += [(lock.exit, lock.pick_dc, "pick") for lock in adventure.locks]
-    tasks += [(c.id, min(c.dc, c.retry_dc or c.dc) if c.dc else None, "succeed")
-              for c in adventure.challenges()]
-    return [f"'{name}' needs DC {dc} to {verb}; a level-1 hero rolls {BEST_ROLL} at most"
-            for name, dc, verb in tasks if dc is not None and dc > BEST_ROLL]
+@dataclass(frozen=True)
+class Way:
+    """One way past something: the key to a lock, picking or forcing it, a
+    challenge's roll, or finding what is hidden."""
+
+    by: Literal["key", "pick", "force", "succeed", "find"]
+    of: str  # exit, challenge or item id
+
+
+def beyond_one_hero(adventure: Adventure, srd: Path) -> list[str]:
+    """A book for a party shares its skills out; here one Fighter meets every
+    obstacle (BUILD_PLAN 8.5). A roll out of his reach is a problem when nothing else
+    gets him the same: a key for the lock, another way to the flag."""
+    hero = load_yaml(srd / "characters" / f"{HERO}.yaml")
+    abilities = AbilityScores.model_validate(hero["abilities"])
+
+    def best(ability: str, skill: str | None) -> int:
+        trained = hero["proficiency_bonus"] if skill in hero["skill_proficiencies"] else 0
+        return 20 + abilities.modifier(ability) + trained
+
+    rolls = [(Way(by, x.exit), dc, *roll) for x in adventure.locks
+             for by, dc, roll in (("force", x.force_dc, FORCING), ("pick", x.pick_dc, PICKING))
+             if dc is not None]
+    rolls += [(Way("succeed", c.id), min(c.dc, c.retry_dc or c.dc), c.ability, c.skill)
+              for c in adventure.challenges() if c.ability and c.dc]
+    rolls += [(Way("find", thing.id), thing.hidden.dc, *SEARCHING)
+              for thing in (*adventure.items, *(e for loc in adventure.locations
+                                                for e in loc.exits)) if thing.hidden]
+    too_hard = {way: (dc, best(ability, skill)) for way, dc, ability, skill in rolls
+                if dc > best(ability, skill)}
+    alone = explore(adventure, frozenset(too_hard))
+    return [f"'{way.of}' needs DC {dc} to {way.by}; the {hero['name']} alone rolls "
+            f"{most} at most, and there is no other way"
+            for way, (dc, most) in too_hard.items()
+            if explore(adventure, frozenset(too_hard) - {way}) != alone]
 
 
 A_DIFFICULTY = re.compile(r"\bDC\b|\bdifficulty class\b", re.IGNORECASE)
@@ -119,7 +153,7 @@ def missing_stat_blocks(adventure: Adventure, folder: Path, srd: Path) -> list[s
             problems.append(f"'{entity.id}' has no stat block '{entity.srd_ref}'")
             continue
         try:
-            CreatureStatBlock.model_validate(yaml.safe_load(path.read_text()))
+            CreatureStatBlock.model_validate(load_yaml(path))
         except ValidationError as invalid:
             problems.append(f"{path.name}: {invalid.errors()[0]['msg']}")
     return problems
@@ -145,7 +179,7 @@ def one_sided_locks(adventure: Adventure) -> list[str]:
 def keys_behind_their_locks(adventure: Adventure) -> list[str]:
     problems = []
     for key in sorted({lock.key for lock in adventure.locks if lock.key is not None}):
-        barred = frozenset(lock.exit for lock in adventure.locks if lock.key == key)
+        barred = frozenset(Way("key", lock.exit) for lock in adventure.locks if lock.key == key)
         if key not in explore(adventure, barred).items:
             problems.append(f"key '{key}' lies behind a lock it opens")
     return problems
@@ -153,17 +187,19 @@ def keys_behind_their_locks(adventure: Adventure) -> list[str]:
 
 @dataclass
 class Reached:
-    """What a hero can get to from the start: places, items and flags."""
+    """What a hero can get to from the start: places, items and flags, and the
+    exits that open."""
 
     locations: set[str] = field(default_factory=set)
     items: set[str] = field(default_factory=set)
     flags: set[str] = field(default_factory=set)
+    exits: set[str] = field(default_factory=set)
 
 
-def explore(adventure: Adventure, barred: frozenset[str] = frozenset()) -> Reached:
+def explore(adventure: Adventure, closed: frozenset[Way] = frozenset()) -> Reached:
     """Walk from the start until nothing new opens: a lock opens with its key,
-    by picking or forcing it, or once its flag is set. Exits in `barred` open
-    only by other means than their key. A guard (M8.5) holds once its flags are
+    by picking or forcing it, or once its flag is set. The ways in `closed` are
+    not taken. A guard (M8.5) holds once its flags are
     reached and its creatures can be fought; flags it needs unset are the
     player's choice, so they are taken as holdable."""
     reached = Reached(locations={adventure.start_location})
@@ -179,14 +215,14 @@ def explore(adventure: Adventure, barred: frozenset[str] = frozenset()) -> Reach
         carriers = killable | {"party"}
         for item in adventure.items:
             if (item.location in here or item.carried_by in carriers) and can(
-                    item.requires, killable):
+                    item.requires, killable) and Way("find", item.id) not in closed:
                 reached.items.add(item.id)
                 if item.on_take:
                     reached.flags.add(item.on_take.set_flag)
         checks = [c for loc in adventure.locations if loc.id in here for c in loc.checks]
         checks += [c for e in adventure.entities if e.location in here for c in e.checks]
         for c in checks:
-            if can(c.requires, killable):
+            if can(c.requires, killable) and Way("succeed", c.id) not in closed:
                 reached.flags.add(c.on_success.set_flag)
                 if c.on_success.move_to is not None:
                     reached.locations.add(c.on_success.move_to)
@@ -194,16 +230,18 @@ def explore(adventure: Adventure, barred: frozenset[str] = frozenset()) -> Reach
             reached.flags |= {u.set_flag for u in loc.uses if can(u.requires, killable)
                               and (u.item is None or u.item in reached.items)}
             reached.flags |= {e.set_flag for e in loc.on_enter if can(e.requires, killable)}
-            reached.locations |= {e.to for e in loc.exits
-                                  if opens(adventure.lock(e.id), reached, e.id in barred)}
+            open_ = [e for e in loc.exits if Way("find", e.id) not in closed
+                     and opens(adventure.lock(e.id), reached, closed)]
+            reached.exits |= {e.id for e in open_}
+            reached.locations |= {e.to for e in open_}
         if before == (len(reached.locations), len(reached.items), len(reached.flags)):
             return reached
 
 
-def opens(lock: Lock | None, reached: Reached, key_barred: bool) -> bool:
+def opens(lock: Lock | None, reached: Reached, closed: frozenset[Way]) -> bool:
     if lock is None or not lock.locked:
         return True
-    if lock.key is not None and lock.key in reached.items and not key_barred:
-        return True
-    return (lock.pick_dc is not None or lock.force_dc is not None
-            or (lock.opens_on_flag is not None and lock.opens_on_flag in reached.flags))
+    ways = {"key": lock.key in reached.items, "pick": lock.pick_dc is not None,
+            "force": lock.force_dc is not None}
+    return (any(there and Way(by, lock.exit) not in closed for by, there in ways.items())
+            or lock.opens_on_flag in reached.flags)

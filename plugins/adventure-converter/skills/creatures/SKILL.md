@@ -15,6 +15,10 @@ picture, `book/old_grist.png`).
 One entry per creature, not per kind: two goblin warriors are `goblin_1` and
 `goblin_2`.
 
+- `written_for: {heroes, level}`, once at the top: who the book is for ("4-5
+  characters of 1st to 3rd level": the larger number, the lowest level), or
+  `{heroes: 1, level: 1}` for a solo book. A book with a monster set per level: take the set of that
+  level. Write every monster of it; `assemble` cuts the fights down afterwards.
 - `srd_ref`: the stat block's id. The engine's SRD stat blocks are the files in
   `../dnd-game/srd/creatures/`; for anything else write `creatures/<id>.yaml`.
   Check that folder, do not assume a monster is there because it is in the SRD.
@@ -33,8 +37,8 @@ One entry per creature, not per kind: two goblin warriors are `goblin_1` and
   counting coins"), in your words. Shown until it turns hostile, to everyone who
   walks in: only what can be seen.
 - `group`: creatures that fight together get the same group: attack one and all
-  turn hostile. Ask Jelle when the book does not say whether a lurking creature
-  joins a fight.
+  turn hostile. When the book does not say whether a lurking creature joins a
+  fight: it does if it can see it. That is a call for `trace.yaml`.
 - `tags`: only when the book groups creatures with places (a smugglers' hideout).
 - A check that talks a creature round (persuade, intimidate, bribe) is a
   challenge: the `challenges` step writes it at the creature.
@@ -43,10 +47,10 @@ One entry per creature, not per kind: two goblin warriors are `goblin_1` and
 
 The engine cannot hold yet: hidden creatures, ambush or surprise, creatures that
 appear on a trigger, allies that fight. Place such a creature where it is when
-the hero meets it, and list it in questions.md under "Engine gaps". When the
+the hero meets it, and list it under `engine_gaps` in `trace.yaml`. When the
 book says who talks first and who joins the fight (the leader talks, a
 lurking helper attacks once the hero turns hostile), that is `indifferent` in one `group`, not
-a question.
+a call.
 
 ## A stat block: creatures/<stat_block_id>.yaml
 
@@ -54,6 +58,7 @@ a question.
   six scores, not the modifiers).
 - `initiative_bonus`: SRD 5.2 prints "Initiative +2"; a 2014-style block does
   not, so use the DEX modifier.
+- `challenge_rating`: as printed ("1/4", "2"). `assemble` needs it for a party's book.
 - `attacks`: melee only. SRD 5.2 writes "Melee Attack Roll: +4 ... Hit: 5 (1d6 +
   2) Slashing damage"; 2014 writes "Melee Weapon Attack: +4 to hit ... Hit: 5
   (1d6 + 2) slashing damage". Either way: `attack_bonus: 4`, `damage_dice: 1d6`,
@@ -62,8 +67,11 @@ a question.
 - `not_implemented`: every trait, ranged attack, spell or reaction the engine
   cannot use, by name, so the narrator does not invent it.
 - A stat block printed as a picture: `extract.md` lists its page. Read the
-  image; when it is hard to read, say so in questions.md and ask Jelle to check
-  the numbers.
+  image, enlarged if need be. A number you could not read for certain is a call in
+  `trace.yaml`: check it against the others (AC with armor and DEX, the attack
+  bonus with ability and proficiency).
+- A monster the book only cites (MM p. 318): the SRD's stat block. Not in the SRD:
+  write it from what you know of that edition, and make it a call.
 
 ## Before you go on
 

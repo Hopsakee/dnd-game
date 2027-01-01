@@ -3,9 +3,11 @@ transaction: the turn row, its events and the snapshot after it. A rewind marks
 later turns superseded and never deletes them."""
 
 import json
-import sqlite3
 from datetime import datetime
 from pathlib import Path
+
+from sqlite_utils import Database
+from sqlite_utils.db import NotFoundError
 
 from solo_dm.core.adventure.schema import Adventure
 from solo_dm.core.ports import CampaignStorePort, CampaignSummary
@@ -77,49 +79,42 @@ def _now() -> str:
 class SQLiteCampaignStore(CampaignStorePort):
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(path)
-        self._db.row_factory = sqlite3.Row
+        self._db = Database(path)
         self._db.execute("pragma foreign_keys = on")
         self._db.executescript(SCHEMA)
 
     def create(self, adventure: Adventure, initial_state: GameState) -> int:
-        with self._db:
-            cursor = self._db.execute(
-                "insert into campaigns (adventure_id, title, created_at, adventure_copy,"
-                " initial_state) values (?, ?, ?, ?, ?)",
-                (adventure.id, adventure.title, _now(), adventure.model_dump_json(),
-                 initial_state.model_dump_json()),
-            )
-            campaign_id = cursor.lastrowid
+        with self._db.atomic():
+            campaign_id = self._db.table("campaigns").insert({
+                "adventure_id": adventure.id,
+                "title": adventure.title,
+                "created_at": _now(),
+                "adventure_copy": adventure.model_dump_json(),
+                "initial_state": initial_state.model_dump_json(),
+            }).last_pk
             players = {m.player_id for m in initial_state.party.values()}
-            self._db.executemany(
-                "insert into players values (?, ?, ?)",
-                [(campaign_id, p, p) for p in sorted(players)],
-            )
+            self._db.table("players").insert_all(
+                {"campaign_id": campaign_id, "player_id": p, "display_name": p}
+                for p in sorted(players))
         return campaign_id
 
     def record_turn(self, campaign_id: int, turn: TurnRecord, state: GameState) -> None:
-        with self._db:
-            cursor = self._db.execute(
-                "insert into turns (campaign_id, turn_number, created_at, actor_id, player_id,"
-                " player_input, intent, validation_error, fallback, compound, narration,"
-                " flag_note) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (campaign_id, turn.turn_number, _now(), turn.actor_id, turn.player_id,
-                 turn.player_input, turn.intent.model_dump_json() if turn.intent else None,
-                 turn.validation_error, turn.fallback, turn.compound, turn.narration,
-                 turn.flag_note),
-            )
-            turn_id = cursor.lastrowid
-            self._db.executemany(
-                "insert into events values (?, ?, ?, ?, ?)",
-                [(turn_id, seq, e.type, e.actor_id, e.model_dump_json())
-                 for seq, e in enumerate(turn.events)],
-            )
-            self._db.execute("insert into snapshots values (?, ?)",
-                             (turn_id, state.model_dump_json()))
+        with self._db.atomic():
+            turn_id = self._db.table("turns").insert({
+                "campaign_id": campaign_id,
+                "created_at": _now(),
+                "intent": turn.intent.model_dump_json() if turn.intent else None,
+                **turn.model_dump(exclude={"intent", "events"}),
+            }).last_pk
+            self._db.table("events").insert_all(
+                {"turn_id": turn_id, "sequence": seq, "event_type": e.type,
+                 "actor_id": e.actor_id, "payload": e.model_dump_json()}
+                for seq, e in enumerate(turn.events))
+            self._db.table("snapshots").insert(
+                {"turn_id": turn_id, "state": state.model_dump_json()})
 
     def flag_turn(self, campaign_id: int, turn_number: int, note: str) -> None:
-        with self._db:
+        with self._db.atomic():
             self._db.execute(
                 "update turns set flag_note = ? where campaign_id = ? and turn_number = ?"
                 " and superseded_at is null",
@@ -128,17 +123,12 @@ class SQLiteCampaignStore(CampaignStorePort):
 
     def load(self, campaign_id: int) -> StoredCampaign:
         campaign = self._campaign_row(campaign_id)
-        rows = self._db.execute(
-            "select * from turns where campaign_id = ? and superseded_at is null"
-            " order by turn_number",
-            (campaign_id,),
-        ).fetchall()
+        rows = list(self._db.table("turns").rows_where(
+            "campaign_id = ? and superseded_at is null", [campaign_id], order_by="turn_number"))
         initial = GameState.model_validate_json(campaign["initial_state"])
         state = initial
         if rows:
-            snapshot = self._db.execute(
-                "select state from snapshots where turn_id = ?", (rows[-1]["turn_id"],)
-            ).fetchone()
+            snapshot = self._db.table("snapshots").get(rows[-1]["turn_id"])
             state = GameState.model_validate_json(snapshot["state"])
         return StoredCampaign(
             campaign_id=campaign_id,
@@ -149,7 +139,7 @@ class SQLiteCampaignStore(CampaignStorePort):
         )
 
     def list_campaigns(self) -> list[CampaignSummary]:
-        rows = self._db.execute(
+        rows = self._db.query(
             """
             select c.campaign_id, c.adventure_id, c.title, c.created_at,
                    count(t.turn_id) as turns,
@@ -163,12 +153,12 @@ class SQLiteCampaignStore(CampaignStorePort):
             left join turns t on t.campaign_id = c.campaign_id and t.superseded_at is null
             group by c.campaign_id order by c.campaign_id
             """
-        ).fetchall()
-        return [CampaignSummary(**dict(row)) for row in rows]
+        )
+        return [CampaignSummary(**row) for row in rows]
 
     def rewind(self, campaign_id: int, to_turn: int) -> None:
         self._campaign_row(campaign_id)
-        with self._db:
+        with self._db.atomic():
             self._db.execute(
                 "update turns set superseded_at = ? where campaign_id = ? and turn_number > ?"
                 " and superseded_at is null",
@@ -188,30 +178,23 @@ class SQLiteCampaignStore(CampaignStorePort):
             where.append("fallback = 1")
         if rejected_only:
             where.append("validation_error is not null")
-        rows = self._db.execute(
-            f"select * from turns where {' and '.join(where)} order by turn_id", (campaign_id,)
-        ).fetchall()
-        logged = []
-        for row in rows:
-            turn = self._turn(row)
-            logged.append(LoggedTurn(**dict(turn), superseded=row["superseded_at"] is not None))
-        return logged
+        rows = self._db.table("turns").rows_where(
+            " and ".join(where), [campaign_id], order_by="turn_id")
+        return [LoggedTurn(**dict(self._turn(row)), superseded=row["superseded_at"] is not None)
+                for row in rows]
 
-    def _campaign_row(self, campaign_id: int) -> sqlite3.Row:
-        row = self._db.execute(
-            "select * from campaigns where campaign_id = ?", (campaign_id,)
-        ).fetchone()
-        if row is None:
-            raise UnknownCampaign(f"No campaign {campaign_id}. List them with: solo-dm campaigns")
-        return row
+    def _campaign_row(self, campaign_id: int) -> dict:
+        try:
+            return self._db.table("campaigns").get(campaign_id)
+        except NotFoundError:
+            raise UnknownCampaign(
+                f"No campaign {campaign_id}. List them with: solo-dm campaigns") from None
 
-    def _turn(self, row: sqlite3.Row) -> TurnRecord:
+    def _turn(self, row: dict) -> TurnRecord:
         events = [
             event_from_stored(e["event_type"], json.loads(e["payload"]))
-            for e in self._db.execute(
-                "select event_type, payload from events where turn_id = ? order by sequence",
-                (row["turn_id"],),
-            )
+            for e in self._db.table("events").rows_where(
+                "turn_id = ?", [row["turn_id"]], order_by="sequence")
         ]
         return TurnRecord(
             turn_number=row["turn_number"],

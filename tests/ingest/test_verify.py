@@ -76,8 +76,39 @@ def test_a_monster_without_a_stat_block(gold):
 def test_an_obstacle_beyond_a_level_one_hero(gold):
     gold.edit("adventure.yaml", lambda a: lock(a, "c5c").update(force_dc=26))
     gold.edit("adventure.yaml", lambda a: lock(a, "3b").update(force_dc=26))
-    assert ("'3b' needs DC 26 to force; a level-1 hero rolls 25 at most"
-            in verify(gold.path, SRD))
+    assert ("'3b' needs DC 26 to force; the Fighter alone rolls 25 at most, and there is no "
+            "other way" in verify(gold.path, SRD))
+
+
+# A book for a party shares its skills out; one Fighter has INT 8 and no Arcana.
+
+def test_a_check_for_the_partys_wizard_is_beyond_one_fighter(gold):
+    def arcane_millstone(adventure):
+        room2 = next(loc for loc in adventure["locations"] if loc["id"] == "room2")
+        room2["checks"][0].update(ability="INT", skill="arcana", dc=20)
+    gold.edit("adventure.yaml", arcane_millstone)
+    assert ["'turn_millstone' needs DC 20 to succeed; the Fighter alone rolls 19 at most, and "
+            "there is no other way"] == verify(gold.path, SRD)
+
+
+def test_a_lock_too_hard_to_pick_is_fine_while_its_key_can_be_had(gold):
+    def hard_lock(adventure):
+        for side in ("2b", "c1b"):
+            lock(adventure, side).update(pick_dc=25)
+    gold.edit("adventure.yaml", hard_lock)
+    assert verify(gold.path, SRD) == []
+    gold.edit("adventure.yaml", lambda a: [lock(a, s).pop("key") for s in ("2b", "c1b")])
+    assert any("'c1b' needs DC 25 to pick; the Fighter alone rolls 22" in p
+               for p in verify(gold.path, SRD))
+
+
+def test_a_key_hidden_too_well_is_beyond_one_fighter(gold):
+    def hide_the_key(adventure):
+        key = next(i for i in adventure["items"] if i["id"] == "iron_key")
+        del key["carried_by"]
+        key.update(location="room4", hidden={"dc": 24})
+    gold.edit("adventure.yaml", hide_the_key)
+    assert any("'iron_key' needs DC 24 to find" in p for p in verify(gold.path, SRD))
 
 
 def test_an_opening_on_the_map_without_its_exit(gold):

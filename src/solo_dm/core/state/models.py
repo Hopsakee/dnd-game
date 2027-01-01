@@ -160,6 +160,9 @@ class CreatureStatBlock(FrozenModel):
     initiative_bonus: int
     abilities: AbilityScores
     attacks: tuple[AttackProfile, ...]
+    # "1/4", "2": what it is worth in an encounter's budget (adventure-ingest).
+    challenge_rating: str | None = None
+    scaled_from: str | None = None  # the book's stat block this one was cut down from
     not_implemented: tuple[str, ...] = ()
 
 
