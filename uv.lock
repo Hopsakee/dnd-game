@@ -2,10 +2,10 @@ version = 1
 revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
-    "sys_platform == 'linux'",
+    "python_full_version < '3.15' and sys_platform == 'linux'",
 ]
 supported-markers = [
-    "sys_platform == 'linux'",
+    "python_full_version < '3.15' and sys_platform == 'linux'",
 ]
 
 [[package]]
@@ -40,7 +40,7 @@ version = "4.16.0"
 source = { registry = "/opt/wheels" }
 dependencies = [
     { name = "idna" },
-    { name = "typing-extensions", marker = "python_full_version < '3.15'" },
+    { name = "typing-extensions" },
 ]
 wheels = [
     { path = "/opt/wheels/anyio-4.16.0-py3-none-any.whl" },
@@ -91,6 +91,26 @@ wheels = [
 ]
 
 [[package]]
+name = "genai-prices"
+version = "0.4.1"
+source = { registry = "/opt/wheels" }
+dependencies = [
+    { name = "httpx2" },
+    { name = "pydantic" },
+]
+wheels = [
+    { path = "/opt/wheels/genai_prices-0.4.1-py3-none-any.whl" },
+]
+
+[[package]]
+name = "griffelib"
+version = "2.5.0"
+source = { registry = "/opt/wheels" }
+wheels = [
+    { path = "/opt/wheels/griffelib-2.5.0-py3-none-any.whl" },
+]
+
+[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "/opt/wheels" }
@@ -127,7 +147,7 @@ dependencies = [
     { name = "httpcore2" },
     { name = "idna" },
     { name = "truststore" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or python_full_version >= '3.15'" },
 ]
 wheels = [
     { path = "/opt/wheels/httpx2-2.16.0-py3-none-any.whl" },
@@ -163,6 +183,14 @@ version = "0.18.0"
 source = { registry = "/opt/wheels" }
 wheels = [
     { path = "/opt/wheels/jiter-0.18.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" },
+]
+
+[[package]]
+name = "logfire-api"
+version = "6.3.0"
+source = { registry = "/opt/wheels" }
+wheels = [
+    { path = "/opt/wheels/logfire_api-6.3.0-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -280,6 +308,26 @@ wheels = [
 ]
 
 [[package]]
+name = "pydantic-ai-slim"
+version = "2.84.0"
+source = { registry = "/opt/wheels" }
+dependencies = [
+    { name = "anyio" },
+    { name = "genai-prices" },
+    { name = "griffelib" },
+    { name = "httpx2" },
+    { name = "idna" },
+    { name = "opentelemetry-api" },
+    { name = "pydantic" },
+    { name = "pydantic-graph" },
+    { name = "truststore" },
+    { name = "typing-inspection" },
+]
+wheels = [
+    { path = "/opt/wheels/pydantic_ai_slim-2.84.0-py3-none-any.whl" },
+]
+
+[[package]]
 name = "pydantic-core"
 version = "2.46.5"
 source = { registry = "/opt/wheels" }
@@ -289,6 +337,37 @@ dependencies = [
 wheels = [
     { path = "/opt/wheels/pydantic_core-2.46.5-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" },
     { path = "/opt/wheels/pydantic_core-2.46.5-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl" },
+]
+
+[[package]]
+name = "pydantic-evals"
+version = "2.84.0"
+source = { registry = "/opt/wheels" }
+dependencies = [
+    { name = "anyio" },
+    { name = "logfire-api" },
+    { name = "opentelemetry-api" },
+    { name = "pydantic" },
+    { name = "pydantic-ai-slim" },
+    { name = "pyyaml" },
+    { name = "rich" },
+]
+wheels = [
+    { path = "/opt/wheels/pydantic_evals-2.84.0-py3-none-any.whl" },
+]
+
+[[package]]
+name = "pydantic-graph"
+version = "2.84.0"
+source = { registry = "/opt/wheels" }
+dependencies = [
+    { name = "anyio" },
+    { name = "logfire-api" },
+    { name = "pydantic" },
+    { name = "typing-inspection" },
+]
+wheels = [
+    { path = "/opt/wheels/pydantic_graph-2.84.0-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -458,6 +537,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "pydantic-evals" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -478,6 +558,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "pydantic-evals", specifier = ">=2.84.0" },
     { name = "pytest", specifier = ">=9.1" },
     { name = "ruff", specifier = ">=0.16" },
 ]
@@ -497,7 +578,7 @@ version = "1.7.0"
 source = { registry = "/opt/wheels" }
 dependencies = [
     { name = "anyio" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or python_full_version >= '3.15'" },
 ]
 wheels = [
     { path = "/opt/wheels/starlette-1.7.0-py3-none-any.whl" },
