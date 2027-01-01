@@ -52,10 +52,10 @@ def test_interpret_returns_the_json_the_model_wrote(tmp_path):
     llm, messages, _ = _llm(tmp_path, ['{"action": "search"}'])
     assert llm.interpret("I search the room", SCENE) == {"action": "search"}
     request = messages.calls[0]
-    assert request["model"] == "claude-sonnet-5-5"
+    assert request["model"] == "claude-sonnet-5-6"
     assert request["max_tokens"] == 2048
     assert request["output_config"] == {"effort": "low"}
-    assert "temperature" not in request  # Sonnet 5.5 refuses a non-default one
+    assert "temperature" not in request  # Sonnet 5.6 refuses a non-default one
 
 
 def test_the_interpreter_prompt_carries_the_intent_schema_and_the_scene(tmp_path):

@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 
+from solo_dm.infrastructure.llm.cost_log import PRICES_PER_MTOK
 from solo_dm.infrastructure.settings import load_settings
 
 ROOT = Path(__file__).parent.parent.parent
@@ -8,7 +9,7 @@ ROOT = Path(__file__).parent.parent.parent
 
 def test_repo_settings_use_sonnet_and_hold_no_key():
     settings = load_settings(ROOT)
-    assert (settings.llm.provider, settings.llm.model) == ("anthropic", "claude-sonnet-5-5")
+    assert (settings.llm.provider, settings.llm.model) == ("anthropic", "claude-sonnet-5-6")
     assert settings.paths.srd == ROOT / "srd"
     assert settings.api_key is None
 
@@ -30,8 +31,14 @@ def test_no_env_file_is_tracked_by_git():
 
 def test_each_role_has_its_own_budget_and_may_override_the_model():
     llm = load_settings(ROOT).llm
-    assert llm.model_for("interpreter") == "claude-sonnet-5-5"
+    assert llm.model_for("interpreter") == "claude-sonnet-5-6"
     assert llm.interpreter.effort == "low" and llm.narrator.max_tokens >= 1024
+
+
+def test_every_play_model_has_a_price():
+    # Without one, a turn would fail after the call is already paid for.
+    llm = load_settings(ROOT).llm
+    assert {llm.model_for("interpreter"), llm.model_for("narrator")} <= set(PRICES_PER_MTOK)
 
 
 def _llm(tmp_path, **changes):

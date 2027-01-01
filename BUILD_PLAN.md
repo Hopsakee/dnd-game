@@ -31,7 +31,7 @@ Working project name: `solo_dm` (rename freely before the first commit).
 | Narration language | English (all data, code and prompts in English too) |
 | Host | A Docker container, reachable from the phone only over Tailscale (a Tailscale sidecar container; no public hosting). Runs on the Mac mini under OrbStack; the same image moves unchanged to NixOS (planned for the Mac mini) or a server. Decided by Jelle 2026-11-14: Linux everywhere, and Tailscale rather than Caddy + Authelia because the app spends on a company Claude API key. Supersedes "runs locally on the Mac mini" (2026-11-10). |
 | Development | Built by Claude Code in Jelle's box (container on the Mac mini), in a GitHub repo cloned with `ensure-repo`; changes land as PRs via `open-pr`. Where the game runs for phone play: see Host (decided at M6). |
-| Model while building | **Claude Sonnet 5.5** (`claude-sonnet-5-5`) via the Anthropic API, for both interpreter and narrator. Decided by Jelle 2027-01-01: Haiku is not strong enough (supersedes Haiku 5.5). A turn costs about $0.015 (measured 2027-01-01); cost is looked at again only if it hurts. |
+| Model while building | **The latest Claude Sonnet** (now `claude-sonnet-5-6`) via the Anthropic API, for both interpreter and narrator. Decided by Jelle 2027-01-01: Haiku is not strong enough to play with. Live tests run on Haiku while building, then once on Sonnet before a change ships (section 6). A turn costs about $0.015 (measured 2027-01-01); cost is looked at again only if it hurts. |
 | Model fallback | If budget becomes a concern: Mistral (preferred) or a router such as OpenRouter. Switching must be a config change plus one adapter class. |
 | Interface order | Terminal harness first (development + tests), web app as later milestone |
 | Web framework | **FastHTML** (HTMX-based), mobile-first |
@@ -329,7 +329,7 @@ Three levels:
 
 1. **Unit tests (core):** rules, `apply_event`, turn resolution, DC calculation, adventure validation. Seeded dice. No I/O. Milliseconds.
 2. **Scripted playthroughs:** run a full adventure through the terminal harness using `FakeLLM` (scripted intents, placeholder narration) and `SeededDice`. Assert on the final state and key events. Free and fast.
-3. **Live tests:** a small set against the real model (Sonnet), checking that typical player inputs produce valid intents. Run only via `uv run pytest -m live`, never automatically.
+3. **Live tests:** a small set against the real model, checking that typical player inputs produce valid intents. Run only via `uv run pytest -m live`, never automatically. They run on Haiku, to test the engine cheaply; when all passes, once on the play model (`SOLO_DM_LIVE_MODEL=play`).
 
 Rules:
 
@@ -358,7 +358,7 @@ Rules:
 
 ## 8. Milestones
 
-Each milestone ends with tests passing. Decided by Jelle 2027-01-01: build the remaining milestones in one go, without waiting for a play test after each one; Jelle plays once, at the end, and what needs changing comes out of that. A "Jelle plays" line in a "Done when" is part of that one play test. What still waits for Jelle: converting a book the way M8 describes it, The Goblin Cave included (so M8.6 "Done when" 3 and M9), until the question of spoilers is decided (see M8). Everything else goes on. Still report per milestone: what was built, how to try it, what was verified, and open questions.
+Each milestone ends with tests passing. Decided by Jelle 2027-01-01: build the remaining milestones in one go, without waiting for a play test after each one; Jelle plays once, at the end, and what needs changing comes out of that. A "Jelle plays" line in a "Done when" is part of that one play test. The Goblin Cave is converted only once the spoiler-free conversion is built (M8). Still report per milestone: what was built, how to try it, what was verified, and open questions.
 
 ### M1 — Core skeleton
 - Project setup: uv, pytest, a `solo-dm` console script (`[project.scripts]`), import-linter contracts, settings loading, `.env` handling.
@@ -451,11 +451,15 @@ Play test results: `TEST_RESULTS.md`, M7. Still open from M7: hidden creatures (
 - Supersedes "a gitignored `adventures/private/`" (2026-11-13).
 
 ### M8 — Ingestion: a converter agent in Claude Code
-Decided by Jelle 2026-11-14 (supersedes the same day's "separate application" with model steps run by hand or through the API). Converting a book is judgement, not extraction: what is a challenge and what is its goal, which door seals from which side, who belongs to which group. Those were the Azzinax errors, and a stronger model alone would not have caught them; a question to Jelle would. Jelle converts at most four books a year, so half an hour of steering per book is cheaper than a pipeline, and a flaw is fixed by adding a rule or example to one skill. It runs on his subscription (Fable or Opus), in Claude Code, later Cowork.
+Decided by Jelle 2026-11-14 (supersedes the same day's "separate application" with model steps run by hand or through the API). Converting a book is judgement, not extraction: what is a challenge and what is its goal, which door seals from which side, who belongs to which group. Those were the Azzinax errors, and a stronger model alone would not have caught them. Jelle converts at most four books a year; a flaw is fixed by adding a rule or example to one skill. It runs on his subscription (Fable or Opus), in Claude Code, later Cowork.
 
-**Open (Jelle, 2027-01-01): he plays these books, so the conversion must not show him their secrets, its questions included.** Steering and checking by Jelle, as described here, does that. To be decided before the next conversion.
+**Spoiler-free conversion (Jelle, 2027-01-01).** He plays these books, so the conversion shows him none of their secrets: no questions about a book's content, and no output of it to check. This replaces M8's first design, in which the agent asked Jelle whenever unsure.
+- A strong model converts and makes the judgement calls itself; a second model that has not seen its reasoning checks the result against the book; `verify` proves it can be finished; Jelle flags what feels wrong while playing.
+- Good traces, so the next book converts better: per conversion the models, the skills' commit, each judgement call with its source passage and reason, the checker's findings, and play flags linked to them. They hold book text, so they stay in `dnd-adventures`.
+- An outside checker of another family too: a prompt with which Jelle uploads the book and the conversion to Gemini (or Copilot) and gets findings in a fixed format for Claude to work through, without him reading them.
+- Tested first on Azzinax, which he knows, against the hand-checked gold.
 
-- **An agent, run as the session itself.** `plugins/adventure-converter/` in this repo is a Claude Code plugin: one agent (`adventure-converter`) plus one skill per domain. Jelle starts Claude Code *as* the agent (`claude --agent …`; the exact command, with the plugin, is verified and written in the README in M8), so it can ask him whenever it is unsure. A sub-agent cannot ask the user anything, so sub-agents are only for heavy, self-contained reading (the map image, a page of stat blocks), and return a draft file plus a list of questions the agent puts to Jelle.
+- **An agent, run as the session itself.** `plugins/adventure-converter/` in this repo is a Claude Code plugin: one agent (`adventure-converter`) plus one skill per domain. Jelle starts Claude Code *as* the agent (`claude --agent …`; the exact command, with the plugin, is verified and written in the README in M8), and it decides itself where the book leaves something open, recording the call. Sub-agents are only for heavy, self-contained reading (the map image, a page of stat blocks), and return a draft file plus their open points.
 - **The agent's context:** the adventure schema (generated from the Pydantic models, never retyped), the SRD 5.2 monsters and items in `srd/`, the map convention below, and the gold Azzinax only as a description of what good looks like (no book text in this repo).
 - **One skill per domain the engine can hold today:**
   | Skill | Writes |
@@ -465,7 +469,7 @@ Decided by Jelle 2026-11-14 (supersedes the same day's "separate application" wi
   | `creatures` | SRD reference or own stat block, place, attitude, group, activity, the check that talks one round |
   | `items-locks-hazards` | items and their uses, locks on both sides of a door, hazards, the win flag |
   Domains the engine cannot hold yet are listed below as later work; a skill never extracts what no engine field reads.
-- **Stage files in `dnd-adventures/ingest/<book>/`,** one per skill plus `questions.md` (every question the agent asked and Jelle's answer). A stage can be reviewed, corrected or redone the next day without the rest. `questions.md` is where skill improvements come from: a question asked for every book is a rule the skill lacks.
+- **Stage files in `dnd-adventures/ingest/<book>/`,** one per skill plus the trace of judgement calls (today `questions.md`). A stage can be redone the next day without the rest. The trace is where skill improvements come from: a call made for every book is a rule the skill lacks.
 - **The code stays code,** in `src/adventure_ingest/` (command `uv run adventure-ingest`), called by the agent through the shell. It may import the engine's adventure schema (`solo_dm.core.adventure` and the models it uses) and nothing else from `solo_dm`; `solo_dm` never imports it; the architecture test enforces both.
   1. `extract`: PDF (or Fantasy Grounds XML) to text and page images, plus a report of pages that are images with little text (Azzinax page 6). `pymupdf4llm`.
   2. `check <stage>`: validates one stage file at once, e.g. every opening in `map.yaml` has a partner that names it back.
@@ -483,7 +487,7 @@ Decided by Jelle 2026-11-14 (supersedes the same day's "separate application" wi
 - A door is two exits, one per side; the engine opens both when one is forced, unlocked or opened by a mechanism (`Adventure.other_side`, found 2026-11-14 while redoing Azzinax).
 - Open question: a long corridor can hold features far apart (Azzinax C7: the crater near room 3, the spike pit 100 m on). The engine triggers a corridor's hazard on entering it, from either end. Cut long corridors at features too, or give hazards a position, when a play test shows it matters.
 
-**Done when:** a trial conversion of Azzinax by the agent in the box (questions logged in `questions.md`, not answered) passes `verify` and has an `eval` report against the gold; the own test book's code tests pass in `pytest`; and Jelle has started the agent on his own machine and converted one book with it, ending on a passing `verify`.
+**Done when:** a conversion of Azzinax by the agent, asking nothing, passes `verify`, has an `eval` report against the gold, a trace, and the independent checker's findings; the outside-checker prompt exists; the own test book's code tests pass in `pytest`; and Jelle has started the agent on his own machine and converted one book with it, ending on a passing `verify`.
 
 **Built in the box (Goal D, 2026-11-15).**
 - The own test book: `evals/millers_cellar/`, "The Miller's Cellar", an original adventure written for this. `build.py` draws the map from one layout (so the gold's cells and `at` match the picture), renders it and a stat block printed as a picture with Chromium, and builds `book/book.pdf` with pandoc/xelatex. `gold/` is the adventure a perfect conversion writes; `stages/` is the same gold split into stage files, which `assemble` turns back into exactly `gold/adventure.yaml` (a test). The skills point at `stages/` as their examples.
@@ -564,9 +568,9 @@ Decided by Jelle 2026-12-31, before M9. The design is not settled: Jelle has ope
 - The narrator may answer in character when nothing is earned, but gives no new facts.
 
 **Converter, test book and gold.**
-- The converter sorts each piece of book text into the three kinds. Boxed read-aloud text, where the book has it, is the first kind. Text for the game master with a condition ("if asked", "if pressed", "on a success") is earned. Lore holds only what anyone may know. When it cannot tell, it asks.
+- The converter sorts each piece of book text into the three kinds. Boxed read-aloud text, where the book has it, is the first kind. Text for the game master with a condition ("if asked", "if pressed", "on a success") is earned. Lore holds only what anyone may know. When it cannot tell, it treats the text as earned and records the call in the trace.
 - `verify` rejects a DC in player-visible text.
-- The sorting is checked without Jelle reading it, since he plays these adventures. How is open; his point: a book's layout already separates what the game master tells from what he keeps, so this should not need a person.
+- The sorting is checked without Jelle reading it (M8, spoiler-free conversion). His point: a book's layout already separates what the game master tells from what he keeps.
 - The Miller's Cellar gets an example of earned text and of a person to talk to. The gold Azzinax (a dnd-adventures PR) follows the rule, without the DC 5 for asking about payment.
 
 **Limit.** A model judges whether the player's words match a goal, so a vague question can earn a secret.
@@ -574,7 +578,7 @@ Decided by Jelle 2026-12-31, before M9. The design is not settled: Jelle has ope
 **Done when:**
 1. A scripted playthrough shows that no earned text reaches the narrator or the player before its action.
 2. With the real model, asking in your own words earns it, from a person and from a monster; prying without the action gets nothing.
-3. The converter has sorted Azzinax and The Goblin Cave, checked in the way still to be decided.
+3. The converter has sorted Azzinax and The Goblin Cave, checked as M8 says (spoiler-free conversion).
 4. Jelle finds no given-away secret in the final play test (section 8).
 
 ### M9 — Scaling to one player (The Goblin Cave)
@@ -644,18 +648,18 @@ What extracting Revenge of Azzinax gave, and the engine gaps it exposed: `TEST_R
 | M1–M6 building | One agent. Tightly coupled, sequential by design, small codebase. |
 | End-of-milestone review | Optional: one reviewer agent that sees the code, not the builder's reasoning. Only when Jelle asks; `open-pr` already runs a security review. |
 | Bulk data entry (SRD stat blocks, scenario adventures, lore files) once the schema is stable | A team may help if there are many items; each item is checked by the loader's validation. |
-| M8 conversion of a book | One agent, run as Jelle's session so it can ask him; sub-agents only for self-contained reading (a map, a page of stat blocks), returning a draft and questions. |
+| M8 conversion of a book | One converting agent, plus the independent checker; sub-agents only for self-contained reading (a map, a page of stat blocks), returning a draft and open points. |
 
 A team costs several times the tokens of one agent and each handoff loses detail. When in doubt, one agent.
 
 ### 10.2 Which model builds what
 
-Prices per million tokens, input / output (2026-11): Fable 5.2 $8 / $40, Opus 5.5 $4 / $20, Sonnet 5.5 $2 / $10, Haiku 5.5 $0.10 / $0.50. On a subscription, a more expensive model also uses up the usage limit faster (roughly, not exactly by these ratios).
+Prices per million tokens, input / output (2026-11): Fable 5.2 $8 / $40, Opus 5.5 $4 / $20, Sonnet 5.6 $2 / $10, Haiku 5.5 $0.10 / $0.50. On a subscription, a more expensive model also uses up the usage limit faster (roughly, not exactly by these ratios).
 
 | Model | Use for | Not for |
 |---|---|---|
 | **Opus 5.5** (default) | All building and design in M1–M9: code, tests, prompts, debugging, planning the next milestone. | — |
 | **Fable 5.2** | Hard, high-stakes thinking where a wrong call is expensive: designing the M8 converter and its evals; running the converter agent on a book; a bug or design problem Opus has failed at twice. Switch for that task, then switch back. | Routine milestone work: twice the price of Opus for no visible gain. |
-| **Sonnet 5.5** | The game's runtime model (section 2). While building: mechanical, well-specified work inside a team: transcribing SRD stat blocks into YAML, drafting scenario adventures and lore files against a fixed schema, M8 sub-agents that read one map or one page of stat blocks. | While building: architecture, the core models, anything that sets a pattern others follow. |
+| **Sonnet 5.6** | The game's runtime model (section 2). While building: mechanical, well-specified work inside a team: transcribing SRD stat blocks into YAML, drafting scenario adventures and lore files against a fixed schema, M8 sub-agents that read one map or one page of stat blocks. | While building: architecture, the core models, anything that sets a pattern others follow. |
 
 Rule of thumb: the model that *decides* is Opus (Fable when stuck); the model that *fills in* against a validator can be Sonnet.

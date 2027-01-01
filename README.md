@@ -30,7 +30,7 @@ M2.5 adds hidden things. On entering a room the party's best passive Perception
 exit whose DC it meets. `search` rolls Wisdom (Perception) for the rest and can
 be tried again. A dead creature's belongings appear when you search its body.
 
-M3: the real model. A Claude model (Sonnet 5.5, see `settings.yaml`) interprets free text into an intent and
+M3: the real model. A Claude model (Sonnet 5.6, see `settings.yaml`) interprets free text into an intent and
 narrates the outcome Python decided. Anything without a rule of its own
 (persuading, climbing, forcing) becomes an ability check: the model picks the
 ability and how hard the task is, Python sets the DC and rolls, and only
