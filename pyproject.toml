@@ -21,6 +21,7 @@ adventure-ingest = "adventure_ingest.cli:run"
 
 [dependency-groups]
 dev = [
+    "pydantic-evals>=2.84.0",
     "pytest>=9.1",
     "ruff>=0.16",
 ]
@@ -51,5 +52,7 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.uv]
 # The box's wheel store has Linux wheels only, so the lock covers Linux for now.
 # Running on the Mac mini (decided at M6) needs a darwin entry and a relock there.
-environments = ["sys_platform == 'linux'"]
+# <3.15: genai-prices (via pydantic-evals) needs pydantic>=2.14 from 3.15 on, and
+# the store has no cp315 pydantic-core. Drop the bound once it does.
+environments = ["sys_platform == 'linux' and python_full_version < '3.15'"]
 default-groups = ["dev", "ingest"]
