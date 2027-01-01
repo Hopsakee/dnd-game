@@ -3,8 +3,13 @@ uses (in the box: the credential broker). Run only on request:
 
     uv run pytest -m live
 
-Each run costs a fraction of a cent with Haiku; calls are logged under the
-campaign 'live-tests', so `uv run solo-dm cost` shows them."""
+They run on Haiku, which is cheap enough to repeat while building. Before a
+change ships, run them once on the model the game plays with:
+
+    SOLO_DM_LIVE_MODEL=play uv run pytest -m live
+
+Calls are logged under the campaign 'live-tests', so `uv run solo-dm cost`
+shows them."""
 
 import os
 
@@ -26,7 +31,13 @@ def llm():
     settings = load_settings(PROJECT_ROOT)
     client = make_anthropic_client(anthropic_connection(settings, os.environ))
     log = CostLog(settings.paths.llm_call_log, settings.cost.daily_cap_usd)
-    return AnthropicLLM(client, settings.llm, log, campaign="live-tests")
+    model = os.environ.get("SOLO_DM_LIVE_MODEL", "claude-haiku-5-5")
+    llm_settings = settings.llm
+    if model != "play":  # a role may name its own model; clear that too
+        llm_settings = llm_settings.model_copy(update={"model": model} | {
+            role: getattr(llm_settings, role).model_copy(update={"model": None})
+            for role in ("interpreter", "narrator")})
+    return AnthropicLLM(client, llm_settings, log, campaign="live-tests")
 
 
 def _session(llm, moves=()):

@@ -72,7 +72,7 @@ class TerminalGame:
                 turn = self.session.play_turn(self.actor_id, line)
             except LLMUnavailable as unavailable:
                 self.console.print(
-                    f"[red]The model could not be reached ({unavailable}). "
+                    f"[red]No answer from the model ({unavailable}). "
                     "Nothing happened; try again.[/red]"
                 )
                 return True

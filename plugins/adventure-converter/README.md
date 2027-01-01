@@ -3,7 +3,7 @@
 A Claude Code plugin that converts a published D&D adventure (a PDF and its
 map) into an adventure solo-dm can play: one agent, run as the session so it can
 ask you whenever the book leaves a judgement open, and one skill per domain
-(BUILD_PLAN § 8 M8).
+(BUILD_PLAN § 8.4).
 
 | Part | Writes |
 |---|---|
