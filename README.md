@@ -168,7 +168,8 @@ that clone, so on the Mac clone it next to `dnd-game` before
 
 M8: a book is converted by an agent in Claude Code
 (`plugins/adventure-converter/`), with `adventure-ingest` to extract, check,
-assemble, verify and score the result.
+assemble, verify and score the result. It asks nothing and shows nothing of the book:
+it records its judgement calls in a trace, and a second model checks the result.
 
 M8.5: advantage and disadvantage, a condition that gives it, challenges, items
 and uses with a `requires` guard, and places inside a room (`within`).
@@ -209,8 +210,8 @@ Prompts live in `src/solo_dm/infrastructure/llm/prompts/`.
 - `src/solo_dm/infrastructure/`: adapters (dice, SRD data, settings).
 - `srd/`: SRD 5.2 data the engine uses, as YAML.
 - `adventures/`: `core_five_rooms` (smoke test) and one scenario per mechanic.
-- `src/adventure_ingest/`: converting a book (M8): extract, check, assemble, verify,
-  eval. Imports only the engine's adventure schema; `tests/test_ingest_architecture.py`.
+- `src/adventure_ingest/`: converting a book (M8): trace, extract, check, assemble,
+  verify, eval. Imports only the engine's adventure schema; `tests/test_ingest_architecture.py`.
 - `plugins/adventure-converter/`: the Claude Code agent and skills that convert a
   book; its README has the start command.
 - `evals/millers_cellar/`: the own test book (original, free to copy) and its gold.

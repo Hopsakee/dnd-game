@@ -194,12 +194,11 @@ def overlapping_cells(adventure_map: AdventureMap) -> list[str]:
     owner: dict[tuple[int, int], str] = {}
     problems = []
     for place_id, place in adventure_map.locations.items():
-        for c0, r0, c1, r1 in place.cells:
-            for cell in ((c, r) for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)):
-                if cell in owner and owner[cell] != place_id:
-                    problems.append(f"cell {list(cell)} belongs to both '{owner[cell]}' "
-                                    f"and '{place_id}'")
-                owner[cell] = place_id
+        for cell in sorted(place.squares()):
+            if cell in owner:
+                problems.append(f"cell {list(cell)} belongs to both '{owner[cell]}' "
+                                f"and '{place_id}'")
+            owner[cell] = place_id
     return problems
 
 

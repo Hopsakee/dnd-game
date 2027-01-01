@@ -1,0 +1,16 @@
+# What the book holds and how the player may come to know it (BUILD_PLAN 8.3),
+# for `adventure-ingest eval`. `words` match only a text that tells the fact;
+# never_told is for what no text may say at that place.
+facts:
+  - {fact: Wenna offers a potion, kind: read_aloud, at: yard, words: 'potion|flask'}
+  - {fact: Wenna pays if asked, kind: earned, at: yard, words: 'silver|egg money|\bpay'}
+  - {fact: the hatch to the cellar, kind: read_aloud, at: yard, words: 'hatch|trapdoor'}
+  - {fact: the millstone is joined to a rod, kind: earned, at: room2, words: '\brod\b'}
+  - {fact: the ladder's rungs are rotten, kind: never_told, at: room2, words: 'rotten|\brungs?\b'}
+  - {fact: there is something up in the loft, kind: never_told, at: room2, words: 'savings|\bbox\b|gold'}
+  - {fact: a barred door in the north wall, kind: read_aloud, at: room3, words: 'bolt|barred'}
+  - {fact: the millstone opens the barred door, kind: earned, at: room3, words: 'millstone'}
+  - {fact: Grist gives in once his goblins are dead, kind: never_told, at: room3, words: 'persua|give in|goblins'}
+  - {fact: a goblin carries a key, kind: earned, at: room4, words: '\bkey\b'}
+  - {fact: coins under the loose board, kind: earned, at: c1, words: 'copper|coins?\b'}
+  - {fact: the props are rotten, kind: earned, at: c6, words: 'rotten|creak|give way'}
