@@ -1,5 +1,8 @@
+from typing import get_args
+
 from solo_dm.core.adventure.initial_state import initial_state
-from solo_dm.core.turn.session import GameSession
+from solo_dm.core.turn.intent import Action, Intent
+from solo_dm.core.turn.session import GameSession, describe_intent
 
 from ..fakes import FixedDice, ScriptedLLM
 from .adventure_fixture import ADVENTURE, BESTIARY, tiny_adventure
@@ -104,3 +107,9 @@ def test_the_narrator_hears_next_door_only_on_turns_about_perceiving():
     session.play_turn("hero", "unlock the way east")
     look, unlock = (scene.nearby for _, scene in llm.narrated)
     assert [n.senses for n in look] == ["woodsmoke"] and unlock == []
+
+
+def test_every_action_can_be_asked_back():
+    scene = _session(ScriptedLLM([])).scene()
+    for action in set(get_args(Action)) - {"other"}:  # never asked back: nothing was meant
+        assert describe_intent(Intent(action=action), scene)

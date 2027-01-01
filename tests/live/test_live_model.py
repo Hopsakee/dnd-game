@@ -499,3 +499,51 @@ def test_what_was_earned_before_can_be_asked_about_later(llm):
         {"action": "move", "target_id": "barn_to_yard"}])
     record = session.play_turn(SOLO_ACTOR, "What do I know about who stole the bell?")
     assert "grist" in record.narration.lower()
+
+
+# Monster behaviour (BUILD_PLAN 8.1).
+
+def _fight_of_two(llm):
+    """The goblin's den with a second hero in the party."""
+    session = _session(llm, moves=["north", "east"])
+    hero = session.state.party[SOLO_ACTOR]
+    ally = hero.model_copy(update={"character_id": "mira", "name": "Mira"})
+    session.state = session.state.model_copy(
+        update={"party": {**session.state.party, "mira": ally}})
+    return session
+
+
+@pytest.mark.parametrize("text", [
+    "I bang my sword on my shield so the goblin comes for me instead of Mira",
+    "Hey ugly, leave her alone and fight me!",
+])
+def test_drawing_a_creature_away_from_a_friend_is_a_taunt(llm, text):
+    intent = _intent(llm, _fight_of_two(llm), text)
+    assert (intent.action, intent.target_id) == ("taunt", "goblin_scout")
+
+
+def test_a_creature_that_fled_is_told_as_gone_and_its_key_as_lying_there(llm):
+    from solo_dm.core.state.events import CombatEnded, CreatureFled
+
+    session = _session(llm, moves=["north", "east"])
+    goblin = session.scene().creatures[0]
+    after = _with(session.scene(), creatures=[], in_combat=False, active_combatant=None)
+    events = [CreatureFled(actor_id=goblin.creature_id, name=goblin.name,
+                           item_ids=["iron_key"]), CombatEnded(reason="hostiles_defeated")]
+    intent = Intent(action="attack", target_id=goblin.creature_id)
+    text = _narrate(llm, session, intent, events, after).lower()
+    assert "goblin" in text and "key" in text and "goblin_" not in text
+    assert not any(wrong in text for wrong in ("dies", "dead", "corpse", "you take", "you pick"))
+
+
+def test_an_ambush_is_told_as_a_surprise(llm):
+    session = _session(llm, moves=["north"])
+    goblin = "goblin_scout"
+    from solo_dm.core.state.events import CombatStarted, MovedTo
+
+    inside = _session(llm, moves=["north", "east"])
+    events = [MovedTo(actor_id=SOLO_ACTOR, location_id=inside.scene().location_id),
+              CombatStarted(initiative=[], turn_order=[goblin, SOLO_ACTOR], ambushers=[goblin])]
+    text = _narrate(llm, session, Intent(action="move"), events, inside.scene()).lower()
+    assert "goblin" in text
+    assert not any(term in text for term in ("initiative", "advantage", "ambushers", "roll"))

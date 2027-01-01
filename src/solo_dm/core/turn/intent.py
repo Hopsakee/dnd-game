@@ -9,8 +9,8 @@ from solo_dm.core.rules.rules_difficulty import TaskCategory
 from solo_dm.core.state.models import Ability
 
 Action = Literal[
-    "move", "attack", "take", "use_item", "open", "unlock", "talk", "ability_check", "look",
-    "search", "examine", "wield", "other",
+    "move", "attack", "taunt", "take", "use_item", "open", "unlock", "talk", "ability_check",
+    "look", "search", "examine", "wield", "other",
 ]
 
 

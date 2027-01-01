@@ -1,0 +1,30 @@
+# SRD 5.2.1, "Combat Encounters": the XP Budget per Character by level, and the XP
+# a creature costs by challenge rating. Read 2027-01-01 from
+# github.com/TiltTek/rpg-data-srd-5.2, a script import of the official PDF.
+# Attribution: see README.
+budget_per_character:
+  1: {low: 50, moderate: 75, high: 100}
+  2: {low: 100, moderate: 150, high: 200}
+  3: {low: 150, moderate: 225, high: 400}
+  4: {low: 250, moderate: 375, high: 500}
+  5: {low: 500, moderate: 750, high: 1100}
+  6: {low: 600, moderate: 1000, high: 1400}
+  7: {low: 750, moderate: 1300, high: 1700}
+  8: {low: 1000, moderate: 1700, high: 2100}
+  9: {low: 1300, moderate: 2000, high: 2600}
+  10: {low: 1600, moderate: 2300, high: 3100}
+xp_by_challenge_rating:
+  "0": 10
+  "1/8": 25
+  "1/4": 50
+  "1/2": 100
+  "1": 200
+  "2": 450
+  "3": 700
+  "4": 1100
+  "5": 1800
+  "6": 2300
+  "7": 2900
+  "8": 3900
+  "9": 5000
+  "10": 5900

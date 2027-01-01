@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
+from adventure_ingest.scale import unrated
 from adventure_ingest.stages import (
     STAGES,
     ChallengesStage,
@@ -14,7 +15,7 @@ from adventure_ingest.stages import (
     ItemsStage,
     LocationsStage,
 )
-from adventure_ingest.stat_blocks import find_stat_block
+from adventure_ingest.stat_blocks import cannot_shoot, find_stat_block
 from solo_dm.core.adventure.map_schema import AdventureMap, MapLocation
 
 REPO = Path(__file__).resolve().parents[2]
@@ -109,6 +110,10 @@ def check_creatures(stage: CreaturesStage, known: Known, srd: Path) -> list[str]
     for c in stage.creatures:
         if find_stat_block(c.srd_ref, known.folder, srd) is None:
             problems.append(f"'{c.id}' has no stat block '{c.srd_ref}' in the SRD or creatures/")
+        elif cannot_shoot(c, known.folder, srd):
+            problems.append(f"'{c.id}' shoots, but '{c.srd_ref}' has no ranged attack")
+    if stage.written_for.heroes > 1 and not problems:
+        problems += unrated(stage.creatures, known.folder, srd)
     return problems
 
 
@@ -194,12 +199,11 @@ def overlapping_cells(adventure_map: AdventureMap) -> list[str]:
     owner: dict[tuple[int, int], str] = {}
     problems = []
     for place_id, place in adventure_map.locations.items():
-        for c0, r0, c1, r1 in place.cells:
-            for cell in ((c, r) for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)):
-                if cell in owner and owner[cell] != place_id:
-                    problems.append(f"cell {list(cell)} belongs to both '{owner[cell]}' "
-                                    f"and '{place_id}'")
-                owner[cell] = place_id
+        for cell in sorted(place.squares()):
+            if cell in owner:
+                problems.append(f"cell {list(cell)} belongs to both '{owner[cell]}' "
+                                f"and '{place_id}'")
+            owner[cell] = place_id
     return problems
 
 

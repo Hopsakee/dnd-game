@@ -1,0 +1,9 @@
+# Made up for the engine's scenarios: slow, clumsy, and it takes a few blows.
+stat_block_id: lookout
+name: Lookout
+armor_class: 8
+hit_points: 40
+initiative_bonus: -5
+abilities: {STR: 10, DEX: 8, CON: 12, INT: 10, WIS: 10, CHA: 10}
+attacks:
+  - {name: Club, attack_bonus: 2, damage_dice: 1d4, damage_modifier: 0, damage_type: bludgeoning}

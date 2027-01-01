@@ -1,0 +1,18 @@
+# SRD 5.2 "Wolf" (CR 1/4).
+stat_block_id: wolf
+name: Wolf
+armor_class: 12
+hit_points: 11          # 2d8 + 2
+initiative_bonus: 2
+abilities: {STR: 14, DEX: 15, CON: 12, INT: 3, WIS: 12, CHA: 6}
+challenge_rating: "1/4"
+stealth: 4
+traits: [pack_tactics]
+attacks:
+  - name: Bite
+    attack_bonus: 4
+    damage_dice: 1d6
+    damage_modifier: 2
+    damage_type: piercing
+not_implemented:
+  - "Bite: the target falls prone"

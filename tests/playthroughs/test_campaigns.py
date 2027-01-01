@@ -129,7 +129,7 @@ def test_save_says_the_campaign_is_stored_after_every_turn(tmp_path):
 
 
 @pytest.mark.parametrize(("adventure_id", "lines", "seed", "outcome"), [
-    ("core_five_rooms", CORE_WIN, 4, "lost"),
+    ("core_five_rooms", CORE_WIN, 21, "lost"),
     ("scenarios/ability_check",
      ["climb the cliff", "persuade the gatekeeper", "persuade the gatekeeper"], 6, "won"),
 ])
@@ -163,3 +163,18 @@ def test_a_campaign_stored_before_checks_needed_a_goal_still_resumes(tmp_path):
     resumed, _ = open_game(SQLiteCampaignStore(tmp_path / "campaigns.db"),
                            game.session.campaign_id)
     assert [t.player_input for t in resumed.session.turns] == ["go south"]
+
+
+def test_a_turn_that_fails_halfway_leaves_nothing_behind(tmp_path):
+    class NoState:
+        def model_dump_json(self):
+            raise OSError("disk full")
+
+    store = SQLiteCampaignStore(tmp_path / "campaigns.db")
+    game, _ = open_game(store)
+    run(game, [CORE_WIN[0], "quit"])
+    campaign_id = game.session.campaign_id
+    turn = store.load(campaign_id).turns[0].model_copy(update={"turn_number": 2})
+    with pytest.raises(OSError):  # after the turn row and its events were written
+        store.record_turn(campaign_id, turn, NoState())
+    assert [t.turn_number for t in store.turn_log(campaign_id)] == [1]

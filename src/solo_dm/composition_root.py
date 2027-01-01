@@ -9,7 +9,9 @@ from pathlib import Path
 from rich.console import Console
 
 from solo_dm.core.adventure.initial_state import initial_state
+from solo_dm.core.adventure.schema import Adventure
 from solo_dm.core.ports import CampaignStorePort, DicePort, LLMPort
+from solo_dm.core.state.models import GameState
 from solo_dm.core.turn.session import GameSession
 from solo_dm.infrastructure.adventures.yaml_adventure_source import (
     UnknownAdventure,
@@ -50,17 +52,22 @@ def build_session(
     lore = FtsLoreIndex(settings.paths.lore)
     if store is not None and campaign_id is not None:
         return GameSession.resume(store, campaign_id, llm, dice, lore)
-    catalog = YamlSrdCatalog(settings.paths.srd)
-    source = adventure_source(settings)
+    adventure, state = opening(adventure_source(settings), YamlSrdCatalog(settings.paths.srd),
+                               adventure_id)
+    if store is None:
+        return GameSession(adventure, state, llm, dice, lore=lore)
+    return GameSession.start_campaign(store, adventure, state, llm, dice, lore)
+
+
+def opening(source: YamlAdventureSource, catalog: YamlSrdCatalog, adventure_id: str
+            ) -> tuple[Adventure, GameState]:
+    """The adventure and the state it starts in, with the premade Fighter."""
     adventure = source.load(adventure_id)
     hero = catalog.premade_character("fighter_level_1", character_id=SOLO_ACTOR, player_id="jelle")
     own = source.stat_blocks(adventure_id)  # the book's own monsters before the SRD's
     bestiary = {e.srd_ref: own.get(e.srd_ref) or catalog.stat_block(e.srd_ref)
                 for e in adventure.entities}
-    state = initial_state(adventure, [hero], bestiary)
-    if store is None:
-        return GameSession(adventure, state, llm, dice, lore=lore)
-    return GameSession.start_campaign(store, adventure, state, llm, dice, lore)
+    return adventure, initial_state(adventure, [hero], bestiary)
 
 
 def adventure_source(settings) -> YamlAdventureSource:

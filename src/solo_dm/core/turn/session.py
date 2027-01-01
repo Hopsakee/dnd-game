@@ -197,7 +197,7 @@ def describe_intent(intent: Intent, scene: SceneContext) -> str:
         return f"try it with {how}" + (f" on {target}" if target else "")
     verb = {
         "move": f"go {exit_.direction}" if exit_ else "go somewhere",
-        "attack": "attack", "take": "take", "use_item": "use", "open": "open",
+        "attack": "attack", "taunt": "taunt", "take": "take", "use_item": "use", "open": "open",
         "unlock": "unlock", "talk": "talk to", "look": "look around", "search": "search",
         "examine": "examine", "wield": "wield",
     }[intent.action]

@@ -18,7 +18,11 @@ from solo_dm.core.state.events import (
     CombatStarted,
     ConditionGained,
     CreatureDied,
+    CreatureDrawn,
+    CreatureFled,
+    CreatureSurrendered,
     DamageDealt,
+    DistanceChanged,
     DoorUnlocked,
     Event,
     GuardianRescued,
@@ -35,16 +39,32 @@ from solo_dm.core.state.events import (
     UnforeseenTried,
     WeaponWielded,
 )
-from solo_dm.core.state.models import GameState
+from solo_dm.core.state.models import AWAY, GameState
 
 
 def apply_event(state: GameState, event: Event) -> GameState:
     match event:
-        case CheckRolled(ends_condition=str()) | SavingThrowRolled(ends_condition=str()) | \
-                AttackRolled(ends_condition=str()):
-            kept = tuple(c for c in state.party[event.actor_id].conditions
-                         if c != event.ends_condition)
-            return _update_combatant(state, event.actor_id, conditions=kept)
+        case CheckRolled(ends_condition=str()) | SavingThrowRolled(ends_condition=str()):
+            return _end_condition(state, event)
+        case AttackRolled(actor_id=actor_id, target_id=target_id):
+            if event.ends_condition is not None:
+                state = _end_condition(state, event)
+            seen = tuple(c for c in state.unseen if c not in (actor_id, target_id))
+            fighting = {**state.fighting, actor_id: target_id} if (
+                actor_id in state.creatures) else state.fighting
+            return state.model_copy(update={"unseen": seen, "fighting": fighting})
+        case DistanceChanged(target_id=target_id, in_reach=in_reach):
+            far = tuple(c for c in state.at_a_distance if c != target_id)
+            return state.model_copy(
+                update={"at_a_distance": far if in_reach else (*far, target_id)})
+        case CreatureDrawn(actor_id=actor_id, target_id=target_id):
+            return state.model_copy(update={"fighting": {**state.fighting, target_id: actor_id}})
+        case CreatureFled(actor_id=actor_id, item_ids=item_ids):
+            state = _drop(state, item_ids)
+            return _update_combatant(state, actor_id, location=AWAY)
+        case CreatureSurrendered(actor_id=actor_id, item_ids=item_ids):
+            state = _drop(state, item_ids)
+            return _update_combatant(state, actor_id, surrendered=True, attitude="indifferent")
         case ConditionGained(target_id=target_id, condition=condition):
             member = state.party[target_id]
             return _update_combatant(state, target_id, conditions=(*member.conditions, condition))
@@ -61,7 +81,9 @@ def apply_event(state: GameState, event: Event) -> GameState:
             return _update_combatant(state, target_id, defeated=True)
         case CombatStarted(turn_order=turn_order):
             return state.model_copy(
-                update={"in_combat": True, "turn_order": tuple(turn_order), "combat_round": 1}
+                update={"in_combat": True, "turn_order": tuple(turn_order), "combat_round": 1,
+                        "at_a_distance": tuple(event.at_a_distance),
+                        "unseen": tuple(event.ambushers)}
             )
         case TurnStarted(turn_index=turn_index, combat_round=combat_round):
             return state.model_copy(
@@ -70,7 +92,7 @@ def apply_event(state: GameState, event: Event) -> GameState:
         case CombatEnded():
             return state.model_copy(
                 update={"in_combat": False, "turn_order": (), "active_turn_index": 0,
-                        "combat_round": 0}
+                        "combat_round": 0, "at_a_distance": (), "unseen": (), "fighting": {}}
             )
         case AdventureLost():
             return state.model_copy(update={"outcome": "lost"})
@@ -103,11 +125,8 @@ def apply_event(state: GameState, event: Event) -> GameState:
         case HiddenFound(target_id=target_id):
             unfound = tuple(i for i in state.hidden_unfound if i != target_id)
             return state.model_copy(update={"hidden_unfound": unfound})
-        case BodySearched(target_id=target_id, item_ids=item_ids):
-            where = state.creatures[target_id].location
-            carried = {i: c for i, c in state.items_carried.items() if i not in item_ids}
-            floor = {**state.items_on_floor, **{i: where for i in item_ids}}
-            return state.model_copy(update={"items_carried": carried, "items_on_floor": floor})
+        case BodySearched(item_ids=item_ids):
+            return _drop(state, item_ids)
         case ItemUsed(actor_id=actor_id, item_id=item_id, used_up=True):
             kept = tuple(i for i in state.party[actor_id].inventory if i != item_id)
             return _update_combatant(state, actor_id, inventory=kept)
@@ -133,6 +152,18 @@ def apply_events(state: GameState, events: Iterable[Event]) -> GameState:
     for event in events:
         state = apply_event(state, event)
     return state
+
+
+def _end_condition(state: GameState, event) -> GameState:
+    kept = tuple(c for c in state.party[event.actor_id].conditions if c != event.ends_condition)
+    return _update_combatant(state, event.actor_id, conditions=kept)
+
+
+def _drop(state: GameState, item_ids: list[str]) -> GameState:
+    """What a creature carried now lies where the party is."""
+    carried = {i: c for i, c in state.items_carried.items() if i not in item_ids}
+    floor = {**state.items_on_floor, **{i: state.party_location for i in item_ids}}
+    return state.model_copy(update={"items_carried": carried, "items_on_floor": floor})
 
 
 def _update_combatant(state: GameState, combatant_id: str, **changes) -> GameState:

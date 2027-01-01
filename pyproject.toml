@@ -12,6 +12,7 @@ dependencies = [
     "anthropic>=2.6.0",
     "python-fasthtml>=0.14.12",
     "uvicorn>=0.54.0",
+    "sqlite-utils>=4.1",
 ]
 
 [project.scripts]
@@ -21,17 +22,17 @@ adventure-ingest = "adventure_ingest.cli:run"
 
 [dependency-groups]
 dev = [
-    "pydantic-evals>=2.84.0",
     "pytest>=9.1",
     "ruff>=0.16",
 ]
 # M8 ingestion only: kept out of the game's Docker image (--no-default-groups).
 ingest = [
+    "pydantic-evals>=2.84.0",
     "pymupdf4llm>=1.28",
 ]
 
 [build-system]
-requires = ["uv_build>=0.9,<0.14"]
+requires = ["uv_build>=0.9,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]

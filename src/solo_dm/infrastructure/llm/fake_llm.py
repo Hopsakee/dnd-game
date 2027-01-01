@@ -14,6 +14,7 @@ from solo_dm.core.turn.scene import COINS_ID, NarratorScene, PerceivedScene, Sce
 VERBS = [
     ("take", ["take", "grab", "get", "pick up"]),
     ("unlock", ["unlock", "pick the lock", "pick lock", "pick", r"use\b.*\bkey"]),
+    ("taunt", ["taunt", "provoke"]),
     ("wield", ["wield", "draw", "switch to", "equip", "ready"]),
     ("use_item", ["use", "drink", "quaff", "toss", "throw", "pay", "spend"]),
     ("attack", ["attack", "hit", "fight", "kill", "strike", "stab"]),
@@ -63,7 +64,8 @@ class FakeLLM(LLMPort):
     def narrate(self, outcome: TurnOutcome, scene: NarratorScene) -> str:
         if outcome.blocked:
             return outcome.blocked
-        names = _names(scene)
+        names = _names(scene) | {e.actor_id: e.name for e in outcome.events
+                                 if e.type == "creature_fled"}
         lines = [_describe(e, names, scene) for e in outcome.events]
         if outcome.action == "search" and not any(
             e.type in ("hidden_found", "body_searched") for e in outcome.events
@@ -83,7 +85,7 @@ def _target(action: str, words: set[str], scene: SceneContext) -> str | None:
         found = [e.exit_id for e in scene.exits if _matches(words, e.direction, e.leads_to)]
         if not found and action != "move":
             found = [e.exit_id for e in scene.exits if e.locked or e.stuck]
-    elif action == "attack":
+    elif action in ("attack", "taunt"):
         alive = [c for c in scene.creatures if c.alive]
         found = [c.creature_id for c in alive if _matches(words, c.creature_id, c.name)]
         if not found and len(alive) == 1:
@@ -140,6 +142,10 @@ def _names(scene: PerceivedScene) -> dict[str, str]:
     return names
 
 
+def _left(event, names: dict[str, str]) -> list[str]:
+    return [f"The {names[i]} falls to the floor." for i in event.item_ids]
+
+
 def _describe(event, names: dict[str, str], scene: PerceivedScene) -> str:
     actor = names.get(event.actor_id or "", "")
     match event.type:
@@ -153,6 +159,18 @@ def _describe(event, names: dict[str, str], scene: PerceivedScene) -> str:
             return f"{actor} attacks {names[event.target_id]} and {result}."
         case "damage_dealt":
             return f"{names[event.target_id]} takes {event.amount} {event.damage_type} damage."
+        case "distance_changed":
+            creature = names[event.target_id]
+            if not event.in_reach:
+                return f"{creature} slips out of reach."
+            return f"{actor} closes in." if event.actor_id == event.target_id else (
+                f"{actor} closes in on {creature}.")
+        case "creature_fled":
+            return " ".join([f"{actor} flees.", *_left(event, names)])
+        case "creature_surrendered":
+            return " ".join([f"{actor} surrenders.", *_left(event, names)])
+        case "creature_drawn":
+            return f"{actor} draws {names[event.target_id]} away."
         case "creature_died":
             return f"{names[event.target_id]} dies."
         case "character_defeated":

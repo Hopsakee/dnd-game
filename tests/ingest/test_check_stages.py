@@ -3,9 +3,11 @@ against what the stages before it decided (places from the map, creatures)."""
 
 import pytest
 
+from adventure_ingest.assemble import assemble
 from adventure_ingest.check import check
+from adventure_ingest.verify import verify
 
-from .conftest import STAGES
+from .conftest import SRD, STAGES
 
 
 @pytest.mark.parametrize("stage", ["locations", "creatures", "items", "challenges"])
@@ -76,3 +78,21 @@ def test_an_inner_exit_named_against_the_convention(stages):
         p for p in s["locations"] if p["id"] == "room2")["inner_exits"][0].update(id="ladder"))
     assert "inner exit 'ladder' of 'room2' should be named 'room2_up'" in check(
         "locations", stages.path)
+
+
+def test_a_creature_that_shoots_needs_something_to_shoot_with(stages):
+    def change(creatures):
+        for creature in creatures["creatures"]:  # the SRD's goblin has a bow
+            creature["behaviours"] = ["shoots"]
+    stages.edit("creatures.yaml", change)
+    problem = "'old_grist' shoots, but 'old_grist' has no ranged attack"
+    wenna = [p for p in check("creatures", stages.path) if "wenna" in p]
+    assert [p for p in check("creatures", stages.path) if p not in wenna] == [problem]
+    assert assemble(stages.path, SRD) == []
+    assert problem in verify(stages.path, SRD)
+
+
+def test_an_ambusher_is_hostile(stages):
+    stages.edit("creatures.yaml", lambda c: c["creatures"][-1].update(
+        attitude="indifferent", behaviours=["ambushes"]))
+    assert "ambushes, so its attitude is hostile" in check("creatures", stages.path)[0]

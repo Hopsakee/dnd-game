@@ -63,6 +63,7 @@ class Weapon(FrozenModel):
     damage_type: str
     # Dice subtracted from every hit's damage (the Cursed Warhammer: 1d4).
     damage_penalty: str | None = None
+    ranged: bool = False
 
     def stats(self) -> str:
         penalty = f", -{self.damage_penalty} damage" if self.damage_penalty else ""
@@ -104,6 +105,16 @@ class AttackProfile(FrozenModel):
     damage_modifier: int
     damage_type: str
     damage_penalty: str | None = None  # dice subtracted from the damage
+    ranged: bool = False
+    advantage_dice: str | None = None  # extra damage when the roll had advantage
+
+
+AWAY = ""  # the location of a creature that fled
+
+Trait = Literal["nimble_escape", "pack_tactics"]
+# What a creature does in a fight (BUILD_PLAN 8.1). Without any it closes in and
+# fights to the death; of flees and surrenders the first listed counts.
+Behaviour = Literal["closes_in", "shoots", "ambushes", "flees", "surrenders"]
 
 
 class CreatureState(FrozenModel):
@@ -119,6 +130,21 @@ class CreatureState(FrozenModel):
     attacks: tuple[AttackProfile, ...]
     alive: bool = True
     named: bool = False  # name is their own (Wenna), not a kind (Goblin Warrior)
+    traits: tuple[Trait, ...] = ()
+    behaviours: tuple[Behaviour, ...] = ()
+    stealth: int = 0
+    surrendered: bool = False  # once: attacked again, it fights to the death
+
+    @property
+    def defeated(self) -> bool:
+        return not self.alive or self.surrendered or self.location == AWAY
+
+    @property
+    def badly_hurt(self) -> bool:
+        return self.hp * 2 <= self.max_hp
+
+    def attack(self, *, ranged: bool) -> AttackProfile | None:
+        return next((a for a in self.attacks if a.ranged == ranged), None)
 
     def in_a_sentence(self) -> str:
         return self.name if self.named else f"the {self.name}"
@@ -135,6 +161,11 @@ class GameState(FrozenModel):
     active_turn_index: int = 0
     combat_round: int = 0
     in_combat: bool = False
+    # Of the fight going on, by creature (BUILD_PLAN 8.1): out of a sword's reach;
+    # not yet seen by the party; and the party member it is fighting.
+    at_a_distance: tuple[str, ...] = ()
+    unseen: tuple[str, ...] = ()
+    fighting: dict[str, str] = {}
     outcome: Literal["playing", "won", "lost"] = "playing"
     discovered_locations: tuple[str, ...] = ()
     items_on_floor: dict[str, str] = {}  # item_id -> location_id; held items are in inventory
@@ -160,12 +191,18 @@ class CreatureStatBlock(FrozenModel):
     initiative_bonus: int
     abilities: AbilityScores
     attacks: tuple[AttackProfile, ...]
+    traits: tuple[Trait, ...] = ()
+    behaviours: tuple[Behaviour, ...] = ()  # of its kind; the adventure's own go first
+    stealth: int | None = None  # the bonus; without it the DEX modifier
+    # "1/4", "2": what it is worth in an encounter's budget (adventure-ingest).
+    challenge_rating: str | None = None
+    scaled_from: str | None = None  # the book's stat block this one was cut down from
     not_implemented: tuple[str, ...] = ()
 
 
 def creature_from_stat_block(
     block: CreatureStatBlock, creature_id: str, location: str, attitude: Attitude,
-    name: str | None = None,
+    name: str | None = None, behaviours: tuple[Behaviour, ...] = (),
 ) -> CreatureState:
     return CreatureState(
         creature_id=creature_id,
@@ -179,4 +216,7 @@ def creature_from_stat_block(
         hp=block.hit_points,
         initiative_bonus=block.initiative_bonus,
         attacks=block.attacks,
+        traits=block.traits,
+        behaviours=behaviours or block.behaviours,
+        stealth=block.abilities.modifier("DEX") if block.stealth is None else block.stealth,
     )

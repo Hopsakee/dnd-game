@@ -33,7 +33,7 @@ def exit_label(e: SceneExit) -> str:
 def creature_label(c: SceneCreature) -> str:
     """'Wenna (waits by the water wheel)': who is here and what they are doing,
     which a room's description leaves out (M8.6)."""
-    doing = "dead" if not c.alive else c.activity
+    doing = ("dead" if not c.alive else "at a distance" if c.at_a_distance else c.activity)
     return f"{c.name} ({doing})" if doing else c.name
 
 

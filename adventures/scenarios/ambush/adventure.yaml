@@ -1,0 +1,28 @@
+# Scenario (8.1): a goblin lies in wait. A hero who does not see it is surprised; the
+# clumsy bandit next door hides too, but not well enough.
+id: ambush
+title: Ambush
+start_location: gate
+win_condition: {flag: horn_taken}
+locations:
+  - id: gate
+    name: Gate
+    description: A gap in a hedge. Trees stand close to the north and the east.
+    exits:
+      - {id: gate_to_thicket, to: thicket, direction: north}
+      - {id: gate_to_copse, to: copse, direction: east}
+  - id: thicket
+    name: Thicket
+    description: Bramble and low branches around a hunter's horn on a stump.
+    exits: [{id: thicket_to_gate, to: gate, direction: south}]
+  - id: copse
+    name: Copse
+    description: Thin birches with little cover.
+    exits: [{id: copse_to_gate, to: gate, direction: west}]
+entities:
+  - {id: lurker, srd_ref: goblin_warrior, location: thicket, attitude: hostile,
+     behaviours: [ambushes]}
+  - {id: clumsy, srd_ref: lookout, location: copse, attitude: hostile,
+     behaviours: [ambushes]}
+items:
+  - {id: horn, name: Hunter's Horn, location: thicket, on_take: {set_flag: horn_taken}}
