@@ -20,7 +20,8 @@ def load_stat_block(stat_block_id: str, folder: Path, srd: Path) -> CreatureStat
         yaml.safe_load(find_stat_block(stat_block_id, folder, srd).read_text()))
 
 
-def cannot_shoot(creature: EntityPlacement, folder: Path, srd: Path) -> bool:
-    """It should, but its stat block has nothing to shoot with."""
-    return "shoots" in creature.behaviours and not any(
-        a.ranged for a in load_stat_block(creature.srd_ref, folder, srd).attacks)
+def shooting_problems(creature: EntityPlacement, block: CreatureStatBlock) -> list[str]:
+    """It should shoot, but its stat block has nothing to shoot with."""
+    if "shoots" not in creature.behaviours or any(a.ranged for a in block.attacks):
+        return []
+    return [f"'{creature.id}' shoots, but '{creature.srd_ref}' has no ranged attack"]

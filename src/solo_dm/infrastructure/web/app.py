@@ -322,7 +322,7 @@ def take_comment(session: GameSession, kind: str, key: str, note: str) -> str:
     return f"Noted: this text {CATEGORIES[kind]}."
 
 
-def comment_box(campaign_id: int, session: GameSession, target: dict):
+def comment_box(campaign_id: int, session: GameSession):
     """Two kinds of comment: something went wrong, or a text is in the wrong
     category (spoiler-free, Jelle 2027-01-02). Folded away under the input."""
     groups: dict[str, list] = {}
@@ -330,6 +330,7 @@ def comment_box(campaign_id: int, session: GameSession, target: dict):
         label = " ".join(t.text.split())
         label = label if len(label) <= 70 else label[:69] + "…"
         groups.setdefault(TOLD_AS[t.told_as], []).append(Option(label, value=text_key(t)))
+    url = f"/comment/{campaign_id}"
     form = Form(
         Select(Option("Something went wrong in the last turn", value=WRONG),
                Optgroup(*[Option(f"This text {name}", value=kind)
@@ -340,8 +341,8 @@ def comment_box(campaign_id: int, session: GameSession, target: dict):
         Input(name="note", placeholder="A note, if you like", autocomplete="off",
               aria_label="Note"),
         Button("Save comment"),
-        method="post", action=f"/comment/{campaign_id}", cls="comment",
-        **{**target, "hx_post": f"/comment/{campaign_id}"})
+        method="post", action=url, cls="comment",
+        hx_post=url, hx_target="#log", hx_swap="beforeend")
     return Details(Summary("Comment"), form, cls="comment-box")
 
 
@@ -414,12 +415,12 @@ def quick_actions(scene: SceneContext) -> list[str]:
 
 def play_controls(campaign_id: int, session: GameSession, actor_id: str, oob: bool = False):
     extra = {"hx_swap_oob": "true"} if oob else {}
-    target = {"hx_post": f"/play/{campaign_id}", "hx_target": "#log", "hx_swap": "beforeend"}
     if session.state.outcome != "playing":
         return Div(P(outcome_text(session.state.outcome), cls="outcome"),
                    A("Back to campaigns", href="/campaigns"),
-                   comment_box(campaign_id, session, target), id="controls", **extra)
+                   comment_box(campaign_id, session), id="controls", **extra)
     scene = session.scene()
+    target = {"hx_post": f"/play/{campaign_id}", "hx_target": "#log", "hx_swap": "beforeend"}
     buttons = [Button(a, type="button", hx_vals=_vals(a), cls="quick", **target)
                for a in quick_actions(scene)]
     form = Form(
@@ -430,7 +431,7 @@ def play_controls(campaign_id: int, session: GameSession, actor_id: str, oob: bo
         **target, **{"hx-on::after-request": "if (event.detail.successful) this.reset()"},
     )
     return Div(*combat_bar(scene, actor_id), Div(*buttons, cls="quick-row"), form,
-               comment_box(campaign_id, session, target), id="controls", cls="controls",
+               comment_box(campaign_id, session), id="controls", cls="controls",
                hx_disabled_elt="#controls button, #controls input, #controls select", **extra)
 
 

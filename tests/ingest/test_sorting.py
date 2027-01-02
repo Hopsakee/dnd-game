@@ -1,11 +1,10 @@
 """eval, the second half: is each fact of the book read aloud, earned or never
 told, as the gold's sorting.yaml has it (BUILD_PLAN 8.3)?"""
 
-from adventure_ingest.assemble import load_yaml
 from adventure_ingest.evaluate import evaluate_sorting
 from adventure_ingest.verify import verify
 
-from .conftest import AZZINAX, GOLD, SRD, needs_azzinax
+from .conftest import AZZINAX, GOLD, SRD, load_adventure, needs_azzinax
 
 
 def _wrong(conversion, gold=GOLD):
@@ -78,9 +77,8 @@ def test_verify_says_which_expression_is_broken(gold):
 def test_a_conversion_that_lacks_a_place_is_scored_not_stopped(gold):
     """An imperfect conversion may miss a room the gold has facts about."""
     from adventure_ingest.sorting import load_sorting, where_told
-    from solo_dm.core.adventure.schema import Adventure
 
-    adventure = Adventure.model_validate(load_yaml(gold.path / "adventure.yaml"))
+    adventure = load_adventure(gold.path / "adventure.yaml")
     yard = load_sorting(GOLD)[0]
     assert where_told(adventure, yard) == "read_aloud"
     assert where_told(adventure, yard.model_copy(update={"at": "no_such_room"})) == "never_told"

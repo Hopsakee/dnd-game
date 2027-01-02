@@ -15,7 +15,7 @@ from adventure_ingest.stages import (
     ItemsStage,
     LocationsStage,
 )
-from adventure_ingest.stat_blocks import cannot_shoot, find_stat_block
+from adventure_ingest.stat_blocks import find_stat_block, load_stat_block, shooting_problems
 from solo_dm.core.adventure.map_schema import AdventureMap, MapLocation
 
 REPO = Path(__file__).resolve().parents[2]
@@ -110,8 +110,8 @@ def check_creatures(stage: CreaturesStage, known: Known, srd: Path) -> list[str]
     for c in stage.creatures:
         if find_stat_block(c.srd_ref, known.folder, srd) is None:
             problems.append(f"'{c.id}' has no stat block '{c.srd_ref}' in the SRD or creatures/")
-        elif cannot_shoot(c, known.folder, srd):
-            problems.append(f"'{c.id}' shoots, but '{c.srd_ref}' has no ranged attack")
+        else:
+            problems += shooting_problems(c, load_stat_block(c.srd_ref, known.folder, srd))
     if stage.written_for.heroes > 1 and not problems:
         problems += unrated(stage.creatures, known.folder, srd)
     return problems

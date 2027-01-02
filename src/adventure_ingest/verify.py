@@ -9,8 +9,9 @@ from typing import Literal
 from pydantic import ValidationError
 
 from adventure_ingest.assemble import load_yaml
+from adventure_ingest.check import schema_problems
 from adventure_ingest.sorting import load_sorting, missorted
-from adventure_ingest.stat_blocks import cannot_shoot, find_stat_block
+from adventure_ingest.stat_blocks import find_stat_block, shooting_problems
 from solo_dm.core.adventure.map_schema import AdventureMap
 from solo_dm.core.adventure.schema import (
     FORCING,
@@ -28,8 +29,7 @@ def verify(folder: Path, srd: Path) -> list[str]:
         adventure = Adventure.model_validate(
             load_yaml(folder / "adventure.yaml"))
     except ValidationError as invalid:
-        return [f"adventure.yaml: {e['msg']} at {'.'.join(map(str, e['loc']))}"
-                for e in invalid.errors()]
+        return schema_problems("adventure.yaml", invalid)
     reached = explore(adventure)
     problems = [f"'{loc.id}' cannot be reached from '{adventure.start_location}'"
                 for loc in adventure.locations if loc.id not in reached.locations]
@@ -43,8 +43,7 @@ def verify(folder: Path, srd: Path) -> list[str]:
     try:
         problems += missorted(adventure, load_sorting(folder))
     except ValidationError as invalid:
-        problems += [f"sorting.yaml: {e['msg']} at {'.'.join(map(str, e['loc']))}"
-                     for e in invalid.errors()]
+        problems += schema_problems("sorting.yaml", invalid)
     if (folder / "map.yaml").is_file():
         problems += disagreements_with_the_map(adventure, load_map(folder / "map.yaml"))
     return problems
@@ -159,12 +158,11 @@ def missing_stat_blocks(adventure: Adventure, folder: Path, srd: Path) -> list[s
             problems.append(f"'{entity.id}' has no stat block '{entity.srd_ref}'")
             continue
         try:
-            CreatureStatBlock.model_validate(load_yaml(path))
+            block = CreatureStatBlock.model_validate(load_yaml(path))
         except ValidationError as invalid:
             problems.append(f"{path.name}: {invalid.errors()[0]['msg']}")
             continue
-        if cannot_shoot(entity, folder, srd):
-            problems.append(f"'{entity.id}' shoots, but '{entity.srd_ref}' has no ranged attack")
+        problems += shooting_problems(entity, block)
     return problems
 
 

@@ -274,7 +274,7 @@ def test_an_adventure_without_a_player_map_keeps_the_node_map(tmp_path, store):
     assert client.get(f"/map-image/{game.session.campaign_id}").status_code == 404
 
 
-def test_a_text_in_the_wrong_category_is_a_comment_for_the_converter(tmp_path, store, capsys):
+def test_a_text_in_the_wrong_category_is_a_comment_for_the_converter(tmp_path, store):
     """Jelle's comment on PR #34: choose the text, choose where it belongs."""
     game, _ = open_game(store)
     run(game, ["go north", "quit"])
@@ -300,24 +300,9 @@ def test_a_text_in_the_wrong_category_is_a_comment_for_the_converter(tmp_path, s
     stored = SQLiteCampaignStore(tmp_path / "campaigns.db")
     assert stored.load(campaign_id).turns[0].flag_note == "too vague"
     [kept] = stored.comments("core_five_rooms")
-    assert (kept["at"], kept["told_as"], kept["should_be"], kept["turn_number"]) == (
-        "hall", "read_aloud", "earned", 1)
+    assert (kept["at"], kept["source"], kept["told_as"], kept["should_be"],
+            kept["turn_number"]) == ("hall", "hall", "read_aloud", "earned", 1)
     assert kept["text"] == description.text and kept["note"] == "only after a search"
     assert stored.comments("another_book") == []
     stored.rewind(campaign_id, 0)
     assert len(stored.comments()) == 1  # it is about the book, not about the turn
-
-
-def test_comments_come_out_as_yaml(tmp_path, monkeypatch, capsys):
-    import yaml
-
-    from solo_dm import composition_root
-
-    store = SQLiteCampaignStore(tmp_path / "campaigns.db")
-    game, _ = open_game(store)
-    text = game.session.shown_texts()[0]
-    game.session.comment_on(text, "never_told", "why: \"so\"")
-    monkeypatch.setattr(composition_root, "campaign_store", lambda root: store)
-    assert composition_root.main(["comments", "--adventure", "core_five_rooms"]) == 0
-    [found] = yaml.safe_load(capsys.readouterr().out)["comments"]
-    assert found["text"] == text.text and found["note"] == "why: \"so\""

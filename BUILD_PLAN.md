@@ -381,7 +381,7 @@ Beyond combat, checks and hidden things (added for Revenge of Azzinax):
   - `shoots`: starts at a distance and uses its ranged attack. In reach it draws its other weapon; with Nimble Escape it slips away and shoots again.
   - `closes_in`: the standard, for one whose kind shoots.
   - `ambushes`: unless the party's best passive Perception reaches 10 + its Stealth, the party is surprised (initiative with disadvantage) and its first blow has advantage. An attack on it ends the advantage.
-  - `flees` and `surrenders`: at half its hit points or less (Bloodied in SRD 5.2). It leaves what it carried and counts as defeated for a guard. Running from reach gives every hero with a blade in hand one strike, unless it is nimble. One that surrendered and is attacked again fights to the death.
+  - `flees` and `surrenders`: at half its hit points or less (Bloodied in SRD 5.2). It leaves what it carried and counts as defeated for a guard. Running from reach gives every hero with a blade in hand one strike, unless it is nimble. One that surrendered and is attacked again fights to the death, and does not count as defeated meanwhile. A first blow at one who runs or gives up before it lands does not land, and is the hero's turn.
 - **Pack Tactics**: advantage while another of its side is in reach.
 - **It stays on the fighter it is fighting**, and picks another at random only when that one is down or gone (assumed, not asked). A player can draw it off with the action `taunt`, which takes the turn.
 - Whoever starts a fight with a blow has had his turn. Until 2027-01-01 a hero who attacked a bystander and won initiative struck twice.

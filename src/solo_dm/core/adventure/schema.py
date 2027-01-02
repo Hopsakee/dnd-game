@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from solo_dm.core.state.models import Ability, Attitude, Behaviour, Coins
+from solo_dm.core.state.models import Ability, Attitude, Behaviour, Coins, FileId
 
 
 class AdventureModel(BaseModel):
@@ -154,7 +154,7 @@ class Exit(AdventureModel):
 
 
 class Location(AdventureModel):
-    id: str
+    id: FileId  # part of a scaled stat block's name
     name: str
     description: str
     exits: tuple[Exit, ...] = ()
@@ -173,7 +173,7 @@ class Location(AdventureModel):
 
 class EntityPlacement(AdventureModel):
     id: str
-    srd_ref: str
+    srd_ref: FileId
     # A person's own name (M8.6: Wenna, a commoner); without it the stat block's.
     name: str | None = None
     location: str

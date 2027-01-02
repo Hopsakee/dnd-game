@@ -29,7 +29,7 @@ from solo_dm.core.state.events import (
     InitiativeRoll,
     TurnStarted,
 )
-from solo_dm.core.state.models import AttackProfile, CreatureState, GameState
+from solo_dm.core.state.models import CreatureState, GameState
 from solo_dm.core.turn.perception import sharpest
 
 
@@ -131,10 +131,11 @@ def _creature_turn(state: GameState, creature: CreatureState, dice: DicePort) ->
             return _flee(state, creature, dice)
         if gives_up == "surrenders" and not creature.surrendered:
             return [CreatureSurrendered(actor_id=me, item_ids=carried_by(state, me))]
-    attack, near = _choose_attack(state, creature)
+    near = not _shoots(creature) or _pinned(state, creature)
+    attack = creature.attack(ranged=not near) or creature.attack(ranged=True)
     events: list[Event] = []
-    if near != in_reach(state, me):
-        events.append(DistanceChanged(actor_id=me, target_id=me, in_reach=near))
+    if not near and in_reach(state, me):
+        events.append(DistanceChanged(actor_id=me, target_id=me, in_reach=False))
     target = _target(state, me, dice)
     return events + resolve_attack(apply_events(state, events), me, target, attack, dice)
 
@@ -145,16 +146,9 @@ def _shoots(creature: CreatureState) -> bool:
         "shoots" in creature.behaviours or creature.attack(ranged=False) is None)
 
 
-def _choose_attack(state: GameState, creature: CreatureState) -> tuple[AttackProfile, bool]:
-    """(the attack, whether it is made in reach). A shooter caught in reach slips away
-    first if it can do so unpunished, and else draws its other weapon."""
-    melee = creature.attack(ranged=False)
-    near = in_reach(state, creature.creature_id)
-    if not _shoots(creature):
-        return melee, True
-    if near and "nimble_escape" in creature.traits:
-        near = False
-    return (melee if near and melee else creature.attack(ranged=True)), near
+def _pinned(state: GameState, creature: CreatureState) -> bool:
+    """In reach, and it cannot slip away unpunished."""
+    return in_reach(state, creature.creature_id) and "nimble_escape" not in creature.traits
 
 
 def _target(state: GameState, creature_id: str, dice: DicePort) -> str:
@@ -172,7 +166,7 @@ def _flee(state: GameState, creature: CreatureState, dice: DicePort) -> list[Eve
     (an opportunity attack), unless it is nimble."""
     me = creature.creature_id
     events: list[Event] = []
-    if in_reach(state, me) and "nimble_escape" not in creature.traits:
+    if _pinned(state, creature):
         for member in state.party.values():
             attack = character_attack(member)
             if member.defeated or attack.ranged:

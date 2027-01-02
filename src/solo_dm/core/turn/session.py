@@ -156,13 +156,12 @@ class GameSession:
         last = self.turns[-1].narration if self.turns else None
         return shown_texts(self.state, self.adventure, last)
 
-    def comment_on(self, text: ShownText, should_be: Kind, note: str = "") -> TextComment:
+    def comment_on(self, text: ShownText, should_be: Kind, note: str = "") -> None:
         """Keeps that a text belongs in another category, for the converter."""
-        comment = TextComment(**text.model_dump(), should_be=should_be, note=note,
-                              turn_number=len(self.turns))
         if self._store is not None:
-            self._store.add_comment(self.campaign_id, comment)
-        return comment
+            self._store.add_comment(self.campaign_id, TextComment(
+                **text.model_dump(), should_be=should_be, note=note,
+                turn_number=len(self.turns)))
 
     def _interpret(self, player_input: str, scene: SceneContext):
         error = None

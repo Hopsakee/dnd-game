@@ -95,3 +95,5 @@ What play tests, trial conversions and extraction showed. The decisions that cam
 **Comment box (2027-01-02, Jelle's comment on PR #34).** In games played at random on all 18 scenarios, every text the box offers was on a screen before (`tests/playthroughs/test_comment_box.py`). The first version offered an item's description while only its name was showing. The same test found an older bug: a trap that had gone off could still be found by a search, and the fallback storyteller crashed on it.
 - Known limit: what someone is doing (their `activity`) can no longer be commented on once they fight or are dead.
 - Not tested: the converter working through real comments.
+
+**Cleanup review of the whole PR (2027-01-02).** Two bugs came out of it, both fixed with a test. A creature that had surrendered and was attacked again still counted as defeated, so its guard stood open while it was swinging. And the blow that opens a fight landed on a target that had fled or given up just before it. Fight rates and random games gave the same numbers before and after the cleanup.

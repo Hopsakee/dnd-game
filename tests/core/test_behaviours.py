@@ -228,3 +228,29 @@ def test_the_hero_who_starts_a_fight_with_a_blow_has_had_his_turn():
     events = resolve_intent(state, tiny_adventure(), "hero", strike,
                             FixedDice([18, 2, 15, 5, 5])).events
     assert kinds(events)[-2:] == ["creature_died", "combat_ended"]
+
+
+@pytest.mark.parametrize("gives_up, event", [
+    ("flees", "creature_fled"), ("surrenders", "creature_surrendered")])
+def test_the_first_blow_does_not_land_on_one_who_gave_up_before_it(gives_up, event):
+    """The bystander is badly hurt and quicker; its friend fights on."""
+    weak = creature(hp=5, location="den", attitude="indifferent", behaviours=(gives_up,),
+                    traits=("nimble_escape",))
+    state = state_with(fighter(), creatures=[weak, creature("friend", location="den")],
+                       location="den")
+    adventure = tiny_adventure(entities=[
+        {"id": i, "srd_ref": "goblin_warrior", "location": "den", "attitude": "indifferent"}
+        for i in ("goblin", "friend")])
+    # Initiative: hero 5, goblin 20, friend 1. The goblin gives up; the friend misses.
+    events = resolve_intent(state, adventure, "hero",
+                            Intent(action="attack", target_id="goblin"),
+                            FixedDice([5, 20, 1, 3, 3])).events
+    assert event in kinds(events)
+    assert [e.actor_id for e in events if e.type == "attack_rolled"] == ["friend"]
+
+
+def test_one_that_gave_up_and_fights_again_is_not_defeated():
+    """Else its guard would stand open while it is swinging."""
+    gave_up = creature(hp=5, surrendered=True, attitude="indifferent")
+    assert gave_up.defeated
+    assert not gave_up.model_copy(update={"attitude": "hostile"}).defeated

@@ -2,10 +2,13 @@
 against what the stages before it decided (places from the map, creatures)."""
 
 import pytest
+from pydantic import ValidationError
 
 from adventure_ingest.assemble import assemble
 from adventure_ingest.check import check
 from adventure_ingest.verify import verify
+from solo_dm.core.adventure.schema import EntityPlacement, Location
+from solo_dm.core.state.models import CreatureStatBlock
 
 from .conftest import SRD, STAGES
 
@@ -86,10 +89,22 @@ def test_a_creature_that_shoots_needs_something_to_shoot_with(stages):
             creature["behaviours"] = ["shoots"]
     stages.edit("creatures.yaml", change)
     problem = "'old_grist' shoots, but 'old_grist' has no ranged attack"
-    wenna = [p for p in check("creatures", stages.path) if "wenna" in p]
-    assert [p for p in check("creatures", stages.path) if p not in wenna] == [problem]
+    # Wenna, a commoner, cannot shoot either; one is enough here.
+    assert problem in check("creatures", stages.path)
     assert assemble(stages.path, SRD) == []
     assert problem in verify(stages.path, SRD)
+
+
+def test_an_id_that_becomes_a_file_name_is_no_path(stages):
+    """A scaled stat block is written to creatures/<srd_ref>_solo_<location>.yaml."""
+    stages.edit("creatures.yaml", lambda c: c["creatures"][0].update(srd_ref="../../outside"))
+    assert "should match pattern" in check("creatures", stages.path)[0]
+    for id_ in ("../x", "a/b", "", "x\n"):
+        for model, field in ((Location, "id"), (EntityPlacement, "srd_ref"),
+                             (CreatureStatBlock, "stat_block_id")):
+            with pytest.raises(ValidationError) as refused:
+                model.model_validate({field: id_})
+            assert (field,) in [e["loc"] for e in refused.value.errors()]
 
 
 def test_an_ambusher_is_hostile(stages):

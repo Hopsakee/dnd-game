@@ -20,7 +20,7 @@ from solo_dm.core.rules.rules_difficulty import fallback_dc
 from solo_dm.core.rules.rules_hazards import spring_hazards
 from solo_dm.core.rules.rules_healing import heal
 from solo_dm.core.state.apply import apply_events
-from solo_dm.core.state.combatants import carried_by, in_reach, is_up
+from solo_dm.core.state.combatants import carried_by, is_up
 from solo_dm.core.state.events import (
     AdventureLost,
     AdventureWon,
@@ -32,7 +32,6 @@ from solo_dm.core.state.events import (
     CombatEnded,
     CreatureDrawn,
     DamageDealt,
-    DistanceChanged,
     DoorUnlocked,
     Event,
     HiddenFound,
@@ -91,10 +90,7 @@ def resolve_intent(
         events = _resolve(state, adventure, actor_id, intent, dice)
     except Blocked as blocked:
         return Resolution(blocked=str(blocked), rule_missing=isinstance(blocked, NoRule))
-    # The hero who starts a fight by striking has had a turn of it.
-    fought = state.in_combat or any(e.type == "attack_rolled" and e.actor_id == actor_id
-                                    and not e.opportunity for e in events)
-    return Resolution(events=events + _aftermath(fought, apply_events(state, events), dice))
+    return Resolution(events=events + _aftermath(actor_id, apply_events(state, events), dice))
 
 
 def _resolve(state, adventure, actor_id, intent, dice) -> list[Event]:
@@ -115,11 +111,12 @@ def _resolve(state, adventure, actor_id, intent, dice) -> list[Event]:
     return _ACTIONS.get(intent.action, _no_rule_yet)(state, adventure, actor_id, intent, dice)
 
 
-def _aftermath(fought: bool, after: GameState, dice: DicePort) -> list[Event]:
-    """Creature turns after a party turn in combat, or combat starting on arrival."""
+def _aftermath(actor_id: str, after: GameState, dice: DicePort) -> list[Event]:
+    """Creature turns after a party turn in combat, the blow that started the fight
+    included, or combat starting on arrival."""
     if after.outcome != "playing":
         return []
-    if fought and after.in_combat:
+    if after.in_combat and active_combatant(after) == actor_id:
         return end_party_turn(after, dice)
     if not after.in_combat and should_start_combat(after):
         return start_combat(after, dice)
@@ -175,13 +172,9 @@ def _attack(state, adventure, actor_id, intent, dice) -> list[Event]:
         state = apply_events(state, events)
         if not state.in_combat or active_combatant(state) != actor_id:
             return events
-    attacker = state.party[actor_id]
-    attack = character_attack(attacker)
-    if not attack.ranged and not in_reach(state, creature.creature_id):
-        closing_in = DistanceChanged(actor_id=actor_id, target_id=creature.creature_id,
-                                     in_reach=True)
-        events.append(closing_in)
-        state = apply_events(state, [closing_in])
+        if not is_up(state, creature.creature_id):
+            return events  # it ran or gave up as he swung
+    attack = character_attack(state.party[actor_id])
     return events + resolve_attack(state, actor_id, creature.creature_id, attack, dice)
 
 

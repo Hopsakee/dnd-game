@@ -1,10 +1,14 @@
 """Game state models. Frozen: state changes only through apply_event()."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 Ability = Literal["STR", "DEX", "CON", "INT", "WIS", "CHA"]
+
+
+# An id that becomes part of a file name (a stat block's file), so it is no path.
+FileId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]+$")]
 
 
 class FrozenModel(BaseModel):
@@ -137,7 +141,9 @@ class CreatureState(FrozenModel):
 
     @property
     def defeated(self) -> bool:
-        return not self.alive or self.surrendered or self.location == AWAY
+        """Out of the fight for now: one that gave up and is attacked again is not."""
+        gave_up = self.surrendered and self.attitude != "hostile"
+        return not self.alive or gave_up or self.location == AWAY
 
     @property
     def badly_hurt(self) -> bool:
@@ -184,7 +190,7 @@ class GameState(FrozenModel):
 class CreatureStatBlock(FrozenModel):
     """SRD reference data for a creature kind."""
 
-    stat_block_id: str
+    stat_block_id: FileId
     name: str
     armor_class: int
     hit_points: int

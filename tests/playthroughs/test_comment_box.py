@@ -8,6 +8,7 @@ import pytest
 from fasthtml.common import to_xml
 
 from solo_dm.composition_root import PROJECT_ROOT, SOLO_ACTOR, build_session
+from solo_dm.infrastructure.adventures.yaml_adventure_source import YamlAdventureSource
 from solo_dm.infrastructure.dice.seeded_dice import SeededDice
 from solo_dm.infrastructure.llm.fake_llm import FakeLLM
 from solo_dm.infrastructure.web.app import (
@@ -18,8 +19,8 @@ from solo_dm.infrastructure.web.app import (
     turn_entry,
 )
 
-SCENARIOS = sorted(p.parent.name for p in
-                   (PROJECT_ROOT / "adventures/scenarios").glob("*/adventure.yaml"))
+SCENARIOS = [a for a in YamlAdventureSource(PROJECT_ROOT / "adventures").available()
+             if a.startswith("scenarios/")]
 GAMES, TURNS = 4, 25
 
 
@@ -32,7 +33,7 @@ def test_every_text_on_offer_was_on_a_screen(scenario):
     offered = 0
     for seed in range(GAMES):
         chance = random.Random(seed)
-        session = build_session(f"scenarios/{scenario}", SeededDice(seed), FakeLLM())
+        session = build_session(scenario, SeededDice(seed), FakeLLM())
         seen = ""
         for _ in range(TURNS):
             scene = session.scene()
@@ -53,18 +54,13 @@ def test_every_text_on_offer_was_on_a_screen(scenario):
 
 def test_an_item_can_be_commented_on_in_full_once_it_is_in_the_pack():
     session = build_session("core_five_rooms", SeededDice(0), FakeLLM())
-    items = {i.id: i for i in session.adventure.items}
-    for item in items.values():
-        if item.coins or item.weapon or not item.description:
-            continue
-        state = session.state
-        at_hand = state.model_copy(update={
-            "items_on_floor": {**state.items_on_floor, item.id: state.party_location},
-            "items_carried": {k: v for k, v in state.items_carried.items() if k != item.id},
-            "hidden_unfound": tuple(h for h in state.hidden_unfound if h != item.id)})
-        session.state = at_hand
-        assert item.description.strip() not in {t.text for t in session.shown_texts()}
-        session.play_turn(SOLO_ACTOR, f"take {item.name}")
-        assert item.description.strip() in {t.text for t in session.shown_texts()}
-        return
-    raise AssertionError("no plain item to try")
+    item = next(i for i in session.adventure.items
+                if i.description and not (i.coins or i.weapon))
+    state = session.state
+    session.state = state.model_copy(update={
+        "items_on_floor": {**state.items_on_floor, item.id: state.party_location},
+        "items_carried": {k: v for k, v in state.items_carried.items() if k != item.id},
+        "hidden_unfound": tuple(h for h in state.hidden_unfound if h != item.id)})
+    assert item.description.strip() not in {t.text for t in session.shown_texts()}
+    session.play_turn(SOLO_ACTOR, f"take {item.name}")
+    assert item.description.strip() in {t.text for t in session.shown_texts()}

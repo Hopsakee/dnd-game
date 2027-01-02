@@ -8,6 +8,7 @@ from solo_dm.core.ports import DicePort
 from solo_dm.core.rules.dice_expression import parse_dice
 from solo_dm.core.rules.rules_d20 import character_d20, roll_d20
 from solo_dm.core.rules.rules_defeat import dropped_to_zero
+from solo_dm.core.state.apply import apply_events
 from solo_dm.core.state.combatants import (
     armor_class_of,
     hostiles_present,
@@ -15,7 +16,7 @@ from solo_dm.core.state.combatants import (
     in_reach,
     is_party_member,
 )
-from solo_dm.core.state.events import AttackRolled, DamageDealt, Event
+from solo_dm.core.state.events import AttackRolled, DamageDealt, DistanceChanged, Event
 from solo_dm.core.state.models import AttackProfile, Character, GameState
 
 
@@ -56,6 +57,12 @@ def resolve_attack(
     state: GameState, attacker_id: str, target_id: str, attack: AttackProfile, dice: DicePort,
     opportunity: bool = False,
 ) -> list[Event]:
+    """Whoever strikes with a blade from a distance closes in first, in the same turn."""
+    creature_id = target_id if is_party_member(state, attacker_id) else attacker_id
+    events: list[Event] = []
+    if not attack.ranged and not in_reach(state, creature_id):
+        events.append(DistanceChanged(actor_id=attacker_id, target_id=creature_id, in_reach=True))
+        state = apply_events(state, events)
     hampered = shoots_in_a_melee(state, attacker_id, attack)
     if is_party_member(state, attacker_id):
         d20, rolls, mode, ends = character_d20(state.party[attacker_id], dice,
@@ -67,7 +74,7 @@ def resolve_attack(
     target_ac = armor_class_of(state, target_id)
     critical = d20 == 20
     hit = critical or (d20 != 1 and d20 + attack.attack_bonus >= target_ac)
-    events: list[Event] = [
+    events.append(
         AttackRolled(
             actor_id=attacker_id,
             target_id=target_id,
@@ -82,7 +89,7 @@ def resolve_attack(
             ends_condition=ends,
             opportunity=opportunity,
         )
-    ]
+    )
     if not hit:
         return events
 
