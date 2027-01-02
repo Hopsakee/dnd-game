@@ -138,7 +138,7 @@ button.quick {
 
 form.row { display: flex; gap: 0.5rem; }
 
-input[name="line"], select {
+input[name="line"], input[name="note"], select {
   flex: 1;
   min-width: 0;
   min-height: 44px;
@@ -159,6 +159,10 @@ table.abilities th, table.abilities td {
 }
 
 pre { white-space: pre-wrap; font-size: 0.85rem; }
+
+.comment-box summary { cursor: pointer; color: var(--muted); padding: 0.4rem 0 0; font-size: 0.9rem; }
+.comment { display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.5rem; }
+.comment select, .comment input { flex: none; width: 100%; }
 
 .map svg { width: 100%; height: auto; max-height: 70vh; }
 .map .link { stroke: var(--muted); stroke-width: 3; }

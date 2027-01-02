@@ -1,17 +1,26 @@
-# SRD 5.2 "Goblin Warrior" (CR 1/4). Melee only: v1 combat positioning is abstract.
+# SRD 5.2 "Goblin Warrior" (CR 1/4).
 stat_block_id: goblin_warrior
 name: Goblin Warrior
 armor_class: 15
 hit_points: 10          # 3d6
 initiative_bonus: 2
 abilities: {STR: 8, DEX: 15, CON: 10, INT: 10, WIS: 8, CHA: 8}
+challenge_rating: "1/4"
+stealth: 6
+traits: [nimble_escape]
 attacks:
   - name: Scimitar
     attack_bonus: 4
     damage_dice: 1d6
     damage_modifier: 2
     damage_type: slashing
+    advantage_dice: 1d4
+  - name: Shortbow
+    ranged: true
+    attack_bonus: 4
+    damage_dice: 1d6
+    damage_modifier: 2
+    damage_type: piercing
+    advantage_dice: 1d4
 not_implemented:
-  - "Scimitar: +2 (1d4) slashing if it had Advantage on the attack"
-  - "Shortbow (ranged)"
-  - "Nimble Escape (Disengage or Hide as a bonus action)"
+  - "Nimble Escape: Hide as a bonus action (Disengage is)"

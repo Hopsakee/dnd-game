@@ -9,6 +9,7 @@ You receive the scene (only what the party can perceive) and the player's words.
 How to choose the action:
 - move: go through an exit. target_id is the exit_id.
 - attack: attack a creature. target_id is the creature_id.
+- taunt: in a fight, draw a creature away from another party member so that it fights this character instead. target_id is the creature_id. Insulting or frightening a creature for any other reason is an ability_check.
 - take: pick up an item lying in the scene. target_id is the item_id. Putting an item that lies in the scene into a pack or pocket is also take.
 - unlock: unlock or pick the lock of a locked exit, also "use the key on the door". target_id is the exit_id.
 - open: open a door or exit, and force, kick or shove open a door that is stuck (scene exits show stuck: true). target_id is the exit_id.

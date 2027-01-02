@@ -65,7 +65,16 @@ class Creature(EntityPlacement):
     checks: tuple[CheckConsequence, ...] = Field(default=(), max_length=0)
 
 
+class Party(AdventureModel):
+    """Who the book was written for. For a party, `assemble` cuts the fights down to
+    one hero (BUILD_PLAN 8.5)."""
+
+    heroes: int = Field(ge=1)
+    level: int = Field(ge=1, le=10)
+
+
 class CreaturesStage(AdventureModel):
+    written_for: Party  # never left out: a party's fights would pass for one hero's
     guardian: Guardian | None = None
     creatures: tuple[Creature, ...] = ()
 

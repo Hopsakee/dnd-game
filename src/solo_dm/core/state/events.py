@@ -60,6 +60,7 @@ class AttackRolled(Event):
     d20_rolls: list[int] = []
     roll_mode: Literal["advantage", "disadvantage"] | None = None
     ends_condition: str | None = None
+    opportunity: bool = False  # a strike at someone who leaves its reach
 
 
 class DamageDealt(Event):
@@ -74,6 +75,36 @@ class DamageDealt(Event):
 
 class CreatureDied(Event):
     type: Literal["creature_died"] = "creature_died"
+    target_id: str
+
+
+class DistanceChanged(Event):
+    """Who moved, and the creature that is now in reach or at a distance (8.1)."""
+
+    type: Literal["distance_changed"] = "distance_changed"
+    target_id: str
+    in_reach: bool
+
+
+class CreatureFled(Event):
+    """It leaves the adventure, and what it carried stays behind."""
+
+    type: Literal["creature_fled"] = "creature_fled"
+    name: str
+    item_ids: list[str] = []
+
+
+class CreatureSurrendered(Event):
+    """It stops fighting and lays down what it carried."""
+
+    type: Literal["creature_surrendered"] = "creature_surrendered"
+    item_ids: list[str] = []
+
+
+class CreatureDrawn(Event):
+    """A party member draws a creature off the one it was fighting."""
+
+    type: Literal["creature_drawn"] = "creature_drawn"
     target_id: str
 
 
@@ -97,12 +128,15 @@ class InitiativeRoll(BaseModel):
     d20: int
     bonus: int
     total: int
+    d20_rolls: list[int] = []  # two when the party was surprised
 
 
 class CombatStarted(Event):
     type: Literal["combat_started"] = "combat_started"
     initiative: list[InitiativeRoll]
     turn_order: list[str]
+    at_a_distance: list[str] = []
+    ambushers: list[str] = []  # the party did not see them coming
 
 
 class TurnStarted(Event):

@@ -9,7 +9,8 @@ from pydantic import BaseModel, Field
 
 from solo_dm.core.adventure.schema import Adventure, Requires
 from solo_dm.core.ports import LoreSnippet
-from solo_dm.core.state.models import GameState
+from solo_dm.core.state.combatants import in_reach
+from solo_dm.core.state.models import CreatureState, GameState
 from solo_dm.core.turn.combat import active_combatant
 
 GUARDIAN_ID = "guardian"  # the guardian's id in the scene, to talk to
@@ -31,6 +32,7 @@ class SceneCreature(BaseModel):
     attitude: str
     alive: bool
     activity: str | None = None
+    at_a_distance: bool = False  # in a fight: out of a sword's reach
     # "the Goblin Warrior", but "Wenna": for the game's own sentences, not the models.
     in_a_sentence: str = Field(default="", exclude=True)
 
@@ -193,8 +195,8 @@ def earned_texts(state: GameState, adventure: Adventure, everywhere: bool = Fals
 
 def holds(state: GameState, requires: Requires) -> bool:
     """Whether a requirement (M8.5) holds now."""
-    dead = {c.creature_id for c in state.creatures.values() if not c.alive}
-    return requires.holds(state.quest_flags, dead)
+    defeated = {c.creature_id for c in state.creatures.values() if c.defeated}
+    return requires.holds(state.quest_flags, defeated)
 
 
 def build_scene(state: GameState, adventure: Adventure) -> SceneContext:
@@ -235,8 +237,8 @@ def build_scene(state: GameState, adventure: Adventure) -> SceneContext:
         creatures=[
             SceneCreature(
                 creature_id=c.creature_id, name=c.name, attitude=c.attitude, alive=c.alive,
-                activity=adventure.entity(c.creature_id).activity
-                if c.alive and c.attitude != "hostile" else None,
+                activity=_activity(c, adventure),
+                at_a_distance=c.attitude == "hostile" and not in_reach(state, c.creature_id),
                 in_a_sentence=c.in_a_sentence(),
             )
             for c in state.creatures.values()
@@ -271,6 +273,14 @@ def build_scene(state: GameState, adventure: Adventure) -> SceneContext:
         in_combat=state.in_combat,
         active_combatant=active_combatant(state),
     )
+
+
+def _activity(creature: CreatureState, adventure: Adventure) -> str | None:
+    if not creature.alive or creature.attitude == "hostile":
+        return None
+    if creature.surrendered:
+        return "has surrendered"
+    return adventure.entity(creature.creature_id).activity
 
 
 def _stuck(adventure: Adventure, exit_id: str) -> bool:

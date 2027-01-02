@@ -2,10 +2,15 @@
 against what the stages before it decided (places from the map, creatures)."""
 
 import pytest
+from pydantic import ValidationError
 
+from adventure_ingest.assemble import assemble
 from adventure_ingest.check import check
+from adventure_ingest.verify import verify
+from solo_dm.core.adventure.schema import EntityPlacement, Location
+from solo_dm.core.state.models import CreatureStatBlock
 
-from .conftest import STAGES
+from .conftest import SRD, STAGES
 
 
 @pytest.mark.parametrize("stage", ["locations", "creatures", "items", "challenges"])
@@ -76,3 +81,33 @@ def test_an_inner_exit_named_against_the_convention(stages):
         p for p in s["locations"] if p["id"] == "room2")["inner_exits"][0].update(id="ladder"))
     assert "inner exit 'ladder' of 'room2' should be named 'room2_up'" in check(
         "locations", stages.path)
+
+
+def test_a_creature_that_shoots_needs_something_to_shoot_with(stages):
+    def change(creatures):
+        for creature in creatures["creatures"]:  # the SRD's goblin has a bow
+            creature["behaviours"] = ["shoots"]
+    stages.edit("creatures.yaml", change)
+    problem = "'old_grist' shoots, but 'old_grist' has no ranged attack"
+    # Wenna, a commoner, cannot shoot either; one is enough here.
+    assert problem in check("creatures", stages.path)
+    assert assemble(stages.path, SRD) == []
+    assert problem in verify(stages.path, SRD)
+
+
+def test_an_id_that_becomes_a_file_name_is_no_path(stages):
+    """A scaled stat block is written to creatures/<srd_ref>_solo_<location>.yaml."""
+    stages.edit("creatures.yaml", lambda c: c["creatures"][0].update(srd_ref="../../outside"))
+    assert "should match pattern" in check("creatures", stages.path)[0]
+    for id_ in ("../x", "a/b", "", "x\n"):
+        for model, field in ((Location, "id"), (EntityPlacement, "srd_ref"),
+                             (CreatureStatBlock, "stat_block_id")):
+            with pytest.raises(ValidationError) as refused:
+                model.model_validate({field: id_})
+            assert (field,) in [e["loc"] for e in refused.value.errors()]
+
+
+def test_an_ambusher_is_hostile(stages):
+    stages.edit("creatures.yaml", lambda c: c["creatures"][-1].update(
+        attitude="indifferent", behaviours=["ambushes"]))
+    assert "ambushes, so its attitude is hostile" in check("creatures", stages.path)[0]

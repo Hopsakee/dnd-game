@@ -4,7 +4,13 @@ reason and change nothing."""
 
 from pydantic import BaseModel
 
-from solo_dm.core.adventure.schema import Adventure, CheckConsequence
+from solo_dm.core.adventure.schema import (
+    FORCING,
+    PICKING,
+    SEARCHING,
+    Adventure,
+    CheckConsequence,
+)
 from solo_dm.core.ports import DicePort
 from solo_dm.core.rules.dice_expression import parse_dice
 from solo_dm.core.rules.rules_attacks import character_attack, resolve_attack
@@ -14,6 +20,7 @@ from solo_dm.core.rules.rules_difficulty import fallback_dc
 from solo_dm.core.rules.rules_hazards import spring_hazards
 from solo_dm.core.rules.rules_healing import heal
 from solo_dm.core.state.apply import apply_events
+from solo_dm.core.state.combatants import carried_by, is_up
 from solo_dm.core.state.events import (
     AdventureLost,
     AdventureWon,
@@ -23,6 +30,7 @@ from solo_dm.core.state.events import (
     CoinsSpent,
     CoinsTaken,
     CombatEnded,
+    CreatureDrawn,
     DamageDealt,
     DoorUnlocked,
     Event,
@@ -82,7 +90,7 @@ def resolve_intent(
         events = _resolve(state, adventure, actor_id, intent, dice)
     except Blocked as blocked:
         return Resolution(blocked=str(blocked), rule_missing=isinstance(blocked, NoRule))
-    return Resolution(events=events + _aftermath(state, apply_events(state, events), dice))
+    return Resolution(events=events + _aftermath(actor_id, apply_events(state, events), dice))
 
 
 def _resolve(state, adventure, actor_id, intent, dice) -> list[Event]:
@@ -103,11 +111,12 @@ def _resolve(state, adventure, actor_id, intent, dice) -> list[Event]:
     return _ACTIONS.get(intent.action, _no_rule_yet)(state, adventure, actor_id, intent, dice)
 
 
-def _aftermath(before: GameState, after: GameState, dice: DicePort) -> list[Event]:
-    """Creature turns after a party turn in combat, or combat starting on arrival."""
+def _aftermath(actor_id: str, after: GameState, dice: DicePort) -> list[Event]:
+    """Creature turns after a party turn in combat, the blow that started the fight
+    included, or combat starting on arrival."""
     if after.outcome != "playing":
         return []
-    if before.in_combat and after.in_combat:
+    if after.in_combat and active_combatant(after) == actor_id:
         return end_party_turn(after, dice)
     if not after.in_combat and should_start_combat(after):
         return start_combat(after, dice)
@@ -159,13 +168,25 @@ def _attack(state, adventure, actor_id, intent, dice) -> list[Event]:
         if c.attitude != "hostile"
     ]
     if not state.in_combat:
-        events += start_combat(apply_events(state, events), dice)
+        events += start_combat(apply_events(state, events), dice, party_strikes=True)
         state = apply_events(state, events)
         if not state.in_combat or active_combatant(state) != actor_id:
             return events
-    attacker = state.party[actor_id]
-    attack = character_attack(attacker)
+        if not is_up(state, creature.creature_id):
+            return events  # it ran or gave up as he swung
+    attack = character_attack(state.party[actor_id])
     return events + resolve_attack(state, actor_id, creature.creature_id, attack, dice)
+
+
+def _taunt(state, adventure, actor_id, intent, dice) -> list[Event]:
+    """Draw a creature off whoever it is fighting: it stays on one fighter until a
+    player says otherwise (Jelle, 2027-01-01)."""
+    creature = state.creatures.get(intent.target_id or "")
+    if creature is None or not state.in_combat or not is_up(state, creature.creature_id):
+        raise Blocked("Nobody here is fighting you.")
+    if len(state.party) == 1 or state.fighting.get(creature.creature_id) == actor_id:
+        raise Blocked(f"You already have {creature.in_a_sentence()}'s full attention.")
+    return [CreatureDrawn(actor_id=actor_id, target_id=creature.creature_id)]
 
 
 def _group_mates(state, adventure, creature_id: str) -> list:
@@ -223,7 +244,7 @@ def _unlock(state, adventure, actor_id, intent, dice) -> list[Event]:
                          other_side=adventure.other_side(exit_.id))]
     if lock.pick_dc is None:
         raise Blocked("You need the key for this lock.")
-    check = ability_check(state.party[actor_id], "DEX", "sleight_of_hand", lock.pick_dc, dice)
+    check = ability_check(state.party[actor_id], *PICKING, lock.pick_dc, dice)
     if not check.success:
         return [check]
     return [check, DoorUnlocked(actor_id=actor_id, exit_id=exit_.id, method="picked",
@@ -238,7 +259,7 @@ def _open(state, adventure, actor_id, intent, dice) -> list[Event]:
     lock = adventure.lock(exit_.id)
     if lock is None or lock.force_dc is None:
         raise Blocked(f"The way {exit_.direction} is locked.")
-    check = ability_check(state.party[actor_id], "STR", "athletics", lock.force_dc, dice)
+    check = ability_check(state.party[actor_id], *FORCING, lock.force_dc, dice)
     if not check.success:
         return [check]
     return [check, DoorUnlocked(actor_id=actor_id, exit_id=exit_.id, method="forced",
@@ -257,8 +278,8 @@ def _search(state, adventure, actor_id, intent, dice) -> list[Event]:
         raise Blocked("You cannot search that.")
     if creature.alive:
         raise Blocked(f"You cannot search {creature.in_a_sentence()}, who is still alive.")
-    carried = [i for i, holder in state.items_carried.items() if holder == creature.creature_id]
-    return [BodySearched(actor_id=actor_id, target_id=creature.creature_id, item_ids=carried)]
+    return [BodySearched(actor_id=actor_id, target_id=creature.creature_id,
+                         item_ids=carried_by(state, creature.creature_id))]
 
 
 def _search_room(state, adventure, actor_id, dice) -> list[Event]:
@@ -267,7 +288,7 @@ def _search_room(state, adventure, actor_id, dice) -> list[Event]:
     unfound = [(i, dc) for i, dc in adventure.hidden_in(state.party_location)
                if i in state.hidden_unfound]
     dc = min((dc for _, dc in unfound), default=SEARCH_DC_WHEN_NOTHING_IS_HIDDEN)
-    check = ability_check(state.party[actor_id], "WIS", "perception", dc, dice)
+    check = ability_check(state.party[actor_id], *SEARCHING, dc, dice)
     found = [HiddenFound(actor_id=actor_id, target_id=i, method="search")
              for i, thing_dc in unfound if check.total >= thing_dc]
     return [check, *found]
@@ -416,6 +437,7 @@ def _require_exit(adventure: Adventure, intent: Intent):
 _ACTIONS = {
     "move": _move,
     "attack": _attack,
+    "taunt": _taunt,
     "take": _take,
     "unlock": _unlock,
     "open": _open,

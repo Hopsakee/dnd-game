@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from solo_dm.core.state.models import Ability, Attitude, Coins
+from solo_dm.core.state.models import Ability, Attitude, Behaviour, Coins, FileId
 
 
 class AdventureModel(BaseModel):
@@ -154,7 +154,7 @@ class Exit(AdventureModel):
 
 
 class Location(AdventureModel):
-    id: str
+    id: FileId  # part of a scaled stat block's name
     name: str
     description: str
     exits: tuple[Exit, ...] = ()
@@ -173,7 +173,7 @@ class Location(AdventureModel):
 
 class EntityPlacement(AdventureModel):
     id: str
-    srd_ref: str
+    srd_ref: FileId
     # A person's own name (M8.6: Wenna, a commoner); without it the stat block's.
     name: str | None = None
     location: str
@@ -185,6 +185,14 @@ class EntityPlacement(AdventureModel):
     activity: str | None = None
     # Creatures of one group fight together: attack one, and all turn hostile.
     group: str | None = None
+    # How it fights (8.1), in place of its stat block's: the book's own words.
+    behaviours: tuple[Behaviour, ...] = ()
+
+    @model_validator(mode="after")
+    def _an_ambusher_is_hostile(self) -> "EntityPlacement":
+        if "ambushes" in self.behaviours and self.attitude != "hostile":
+            raise ValueError(f"'{self.id}' ambushes, so its attitude is hostile")
+        return self
 
 
 class WeaponStats(AdventureModel):
@@ -194,6 +202,7 @@ class WeaponStats(AdventureModel):
     damage_dice: str
     damage_type: str
     damage_penalty: str | None = None  # dice subtracted from damage (a curse)
+    ranged: bool = False
 
 
 class ItemEffect(AdventureModel):
@@ -207,6 +216,10 @@ class OnTake(SetFlag):
 
 
 PARTY = "party"  # carried_by this: the first party member starts with the item
+# The ability and skill of the rolls the engine sets itself.
+FORCING: tuple[Ability, str] = ("STR", "athletics")
+PICKING: tuple[Ability, str] = ("DEX", "sleight_of_hand")
+SEARCHING: tuple[Ability, str] = ("WIS", "perception")
 
 
 class ItemPlacement(AdventureModel):
@@ -302,6 +315,14 @@ class Adventure(AdventureModel):
     def entity(self, entity_id: str) -> EntityPlacement | None:
         return next((e for e in self.entities if e.id == entity_id), None)
 
+    def requirements(self) -> list[tuple[str, Requires]]:
+        """(owner, requires) of every guard in the adventure."""
+        found = [(c.id, c.requires) for c in self.challenges()]
+        found += [(i.id, i.requires) for i in self.items]
+        found += [(loc.id, g.requires) for loc in self.locations
+                  for g in (*loc.uses, *loc.on_enter)]
+        return found
+
     def challenges(self) -> list[CheckConsequence]:
         return [c for placed in (*self.locations, *self.entities) for c in placed.checks]
 
@@ -379,7 +400,7 @@ def _reference_problems(adventure: Adventure) -> list[str]:
                  "must be set by nothing else"
                  for c in adventure.challenges()
                  if c.on_success.reveals and setters.count(c.on_success.set_flag) > 1]
-    for owner, requires in _requirements(adventure):
+    for owner, requires in adventure.requirements():
         problems += [f"'{owner}' requires unknown creature '{c}'"
                      for c in requires.defeated if c not in entities]
         problems += [f"'{owner}' requires flag '{f}', which is never set"
@@ -390,12 +411,3 @@ def _reference_problems(adventure: Adventure) -> list[str]:
     if adventure.win_condition.flag not in flags:
         problems.append(f"win flag '{adventure.win_condition.flag}' is never set")
     return problems
-
-
-def _requirements(adventure: Adventure) -> list[tuple[str, Requires]]:
-    """(owner, requires) of every guard in the adventure."""
-    found = [(c.id, c.requires) for c in adventure.challenges()]
-    found += [(i.id, i.requires) for i in adventure.items]
-    found += [(loc.id, g.requires) for loc in adventure.locations
-              for g in (*loc.uses, *loc.on_enter)]
-    return found

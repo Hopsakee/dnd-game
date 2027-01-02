@@ -88,6 +88,7 @@ def test_the_web_app_shows_an_earned_text_with_its_turn_and_again_after_a_reload
     page = client.post("/campaigns", data={"adventure": ADVENTURE}, follow_redirects=True)
     assert PAY not in html.unescape(page.text)
     turn = client.post("/play/1", data={"line": "ask Wenna about payment"}, headers=HTMX)
-    assert html.unescape(turn.text).count(PAY) == 1
-    assert html.unescape(client.get("/play/1").text).count(PAY) == 1
-
+    # Once in the story; the comment box under it offers every text read so far.
+    for told in (turn.text, client.get("/play/1").text):
+        story, comment_box = html.unescape(told).split('class="comment-box"')
+        assert story.count(PAY) == 1 and PAY in comment_box

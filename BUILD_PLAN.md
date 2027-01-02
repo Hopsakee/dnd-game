@@ -36,14 +36,14 @@ Working project name: `solo_dm` (rename freely before the first commit).
 | Interface order | Terminal harness first (development + tests), web app later |
 | Web framework | **FastHTML** (HTMX-based), mobile-first |
 | Adventure storage | Plain text files (YAML) in git, validated by Pydantic models |
-| Campaign storage | One **SQLite** file per campaign: event/turn log + state snapshots. Adventure is copied into it at campaign start (frozen copy). Accessed through `sqlite-utils` (Jelle, 2027-01-01; today still `sqlite3`). |
+| Campaign storage | One **SQLite** file per campaign: event/turn log + state snapshots. Adventure is copied into it at campaign start (frozen copy). Accessed through `sqlite-utils` (Jelle, 2027-01-01). |
 | Lore storage | Markdown files in git with tags; searched via SQLite **FTS5** keyword search. Embeddings only if keyword search visibly misses. |
 | Maps v1 | Node map of discovered rooms and connections. Combat positioning near or at a distance, no grid (8.1). |
 | Architecture | Two-layer core/infrastructure (ports & adapters), core split by domain, dependency rule enforced by import-linter |
 | Multiplayer | Future goal: up to 5 players. v1 is solo, but party, `actor_id` and turn order are built in from M1 (see 3.4). Multiplayer features themselves come later (see 9). |
 | Architecture guide | `solo-python-architecture-guide.md` applies for layering, ports, Pydantic-in-core and testing. Its deployment sections (Caddy, Authelia, Granian, `X-Forwarded-User`) do **not** apply: this app runs as one container behind a Tailscale sidecar, with no login of its own. |
 | Character at 0 HP | v1: the character is **defeated** and the adventure is lost. No death saving throws, no unconscious state. Revisit when party members exist (someone could then stabilise you). |
-| Monster behaviour | Decided by Python, never by the model. Built today: a hostile creature attacks a random conscious party member in reach and never flees. Decided 2027-01-01: behaviour rules with near and far (8.1). |
+| Monster behaviour | Decided by Python, never by the model. Behaviour rules with near and far, per creature (8.1; decided and built 2027-01-01). |
 
 ---
 
@@ -169,7 +169,7 @@ player input (always tagged with the acting character_id — set by Python
 - On a party member's turn, the player's input runs through the pipeline above. On a creature's turn, Python picks the action (see decision "Monster behaviour") and resolves it with the same rules code.
 - One player turn plus the creature turns after it produce one narration call, not one per creature.
 - Combat ends when no hostile creature in the location is still fighting (dead, fled or surrendered), or the party leaves (`CombatEnded`). Fleeing gives no opportunity attacks in v1.
-- Today a creature is in melee reach of everyone in its location; near and far replaces that (8.1).
+- A creature in the party's location is in reach of a sword or at a distance (8.1).
 
 ### 3.6 Intent schema (starting point)
 
@@ -375,11 +375,18 @@ Beyond combat, checks and hidden things (added for Revenge of Azzinax):
 - **A healing potion**: an item with an effect (heal 2d4+2), used up when drunk.
 - **A rescue at 0 HP**: an adventure may name a guardian that, once per adventure, brings the hero back to full HP instead of defeat. For Spiritus Magehunter, and an answer to the harsh solo fights of the M6 play test.
 
-**Monster behaviour, near and far** (Jelle, 2027-01-01). Python applies it, so the same state and dice give the same result.
-- Each creature has a short list of behaviours, such as flees when badly hurt, ambushes first, shoots, closes in, surrenders. The book's description comes first; where it says nothing, a standard behaviour.
-- Each fighter is in sword's reach or at a distance. No grid; positions and movement like Gloomhaven maybe later.
-- The adventure format gets a field for the behaviours, and the converter's `creatures` skill fills it.
-- A creature stays on the fighter it is fighting. It switches only when a player says so or its own attack rules do (assumed, not asked: also when that fighter goes down or leaves).
+**Monster behaviour, near and far** (Jelle, 2027-01-01; built that day). Python applies it, so the same state and dice give the same result. No grid; positions and movement like Gloomhaven maybe later.
+- **Distance.** A creature is in reach or at a distance, and a distance is one move: whoever closes in strikes in the same turn. Shooting with an enemy in reach has disadvantage (SRD 5.2).
+- **Behaviours**, a list per creature: the book's own on the creature (field `behaviours`, filled by the converter's `creatures` skill), else the stat block's, else the standard: close in and fight to the death.
+  - `shoots`: starts at a distance and uses its ranged attack. In reach it draws its other weapon; with Nimble Escape it slips away and shoots again.
+  - `closes_in`: the standard, for one whose kind shoots.
+  - `ambushes`: unless the party's best passive Perception reaches 10 + its Stealth, the party is surprised (initiative with disadvantage) and its first blow has advantage. An attack on it ends the advantage.
+  - `flees` and `surrenders`: at half its hit points or less (Bloodied in SRD 5.2). It leaves what it carried and counts as defeated for a guard. Running from reach gives every hero with a blade in hand one strike, unless it is nimble. One that surrendered and is attacked again fights to the death, and does not count as defeated meanwhile. A first blow at one who runs or gives up before it lands does not land, and is the hero's turn.
+- **Pack Tactics**: advantage while another of its side is in reach.
+- **It stays on the fighter it is fighting**, and picks another at random only when that one is down or gone (assumed, not asked). A player can draw it off with the action `taunt`, which takes the turn.
+- Whoever starts a fight with a blow has had his turn. Until 2027-01-01 a hero who attacked a bystander and won initiative struck twice.
+- Each behaviour has a scenario and a scripted playthrough (`tests/playthroughs/test_behaviours.py`).
+- Left as it was: the party walks out of a fight without being struck at. Not built: hiding during a fight, and a hero who steps back.
 
 ### 8.2 Guards, places and conditions (M8.5)
 So that the gold Azzinax follows its book instead of simplifying it (Jelle, 2026-11-16). The other engine gaps are in Beads.
@@ -388,7 +395,7 @@ So that the gold Azzinax follows its book instead of simplifying it (Jelle, 2026
 - Every d20 (attack, check, save) goes through one roll function: with advantage or disadvantage it rolls two and keeps the higher or the lower; both at once cancel (SRD 5.2). The roll event carries both dice, so the log and the narration show them.
 - `Character.conditions` (in the model, unused so far) gets its events, ConditionGained and ConditionEnded. The first condition: disadvantage on the next attack roll, ability check or save, used up by that roll.
 - `Hazard`: damage becomes optional, and a failed save can give a condition. A hazard has damage, a condition, or both.
-- Not now: advantage from the situation (Pack Tactics, an unseen attacker). The roll function takes it once something gives it.
+- Advantage from the situation (Pack Tactics, an unseen attacker) came with the monster behaviour (8.1).
 
 **2. A challenge as the book sets it** (the room 4 platform).
 - `CheckConsequence` gets `requires` (point 3), `on_failure` damage (a 10 ft fall is 1d6 bludgeoning, SRD 5.2) and `retry_dc`: the DC for every attempt after a failed one. A failed attempt is an event, so the next attempt knows it.
@@ -437,6 +444,7 @@ Decided by Jelle 2026-12-31. In the play test of the gold Azzinax the village te
 **Converter, test book and gold.**
 - The converter sorts each piece of book text into the three kinds. Boxed read-aloud text, where the book has it, is the first kind. Text for the game master with a condition ("if asked", "if pressed", "on a success") is earned. Lore holds only what anyone may know. When it cannot tell, it treats the text as earned and records the call in the trace.
 - `verify` rejects a DC in player-visible text.
+- **Spoiler-free comments (Jelle, 2027-01-02, PR #34).** While playing he says which category a text should have. Under the input on the web page, Comment offers the texts he has read: what is told here, what he earned, the last narration. He picks one and where it belongs. The campaign database keeps it, `solo-dm comments` prints it as YAML, and the converter turns each into a fact in the book's `sorting.yaml`, which `verify` holds every later version of the conversion to.
 - The sorting is checked without Jelle reading it (8.4, spoiler-free conversion). His point: a book's layout already separates what the game master tells from what he keeps.
 - The Miller's Cellar gets an example of earned text and of a person to talk to. The gold Azzinax (a dnd-adventures PR) follows the rule, without the DC 5 for asking about payment.
 
@@ -449,6 +457,7 @@ Decided by Jelle 2026-11-14 (supersedes the same day's "separate application" wi
 - A strong model converts and makes the judgement calls itself; a second model that has not seen its reasoning checks the result against the book; `verify` proves it can be finished; Jelle flags what feels wrong while playing.
 - Good traces, so the next book converts better: per conversion the models, the skills' commit, each judgement call with its source passage and reason, the checker's findings, and play flags linked to them. They hold book text, so they stay in `dnd-adventures`.
 - An outside checker of another family too: a prompt with which Jelle uploads the book and the conversion to Gemini (or Copilot) and gets findings in a fixed format for Claude to work through, without him reading them.
+- He starts the agent with `claude -p`, so he sees only its last message, which holds numbers. The checker is a second agent of the plugin (`conversion-checker`); it gets the book and the result, and may not open the trace.
 - Tested first on Azzinax, which he knows, against the hand-checked gold.
 - Traces are our own files; evals run with Pydantic Evals, locally, with no hosted tracing service (Jelle, 2027-01-01; not Langfuse; Logfire could be added later). Each conversion names its source file and the file's checksum.
 
@@ -462,13 +471,14 @@ Decided by Jelle 2026-11-14 (supersedes the same day's "separate application" wi
   | `creatures` | SRD reference or own stat block, place, attitude, group, activity, the check that talks one round |
   | `items-locks-hazards` | items and their uses, locks on both sides of a door, hazards, the win flag |
   Domains the engine cannot hold yet are listed below as later work; a skill never extracts what no engine field reads.
-- **Stage files in `dnd-adventures/ingest/<book>/`,** one per skill plus the trace of judgement calls (today `questions.md`). A stage can be redone the next day without the rest. The trace is where skill improvements come from: a call made for every book is a rule the skill lacks.
+- **Stage files in `dnd-adventures/ingest/<book>/`,** one per skill, plus `trace.yaml` (sources and checksums, models, the skills' commit, judgement calls with passage and reason, engine gaps, lessons, play flags) and `findings*.yaml` (what a checker found, and the answer to each). A stage can be redone the next day without the rest. The trace is where skill improvements come from: a call made for every book is a rule the skill lacks.
 - **The code stays code,** in `src/adventure_ingest/` (command `uv run adventure-ingest`), called by the agent through the shell. It may import the engine's adventure schema (`solo_dm.core.adventure` and the models it uses) and nothing else from `solo_dm`; `solo_dm` never imports it; the architecture test enforces both.
   1. `extract`: PDF (or Fantasy Grounds XML) to text and page images, plus a report of pages that are images with little text (Azzinax page 6). `pymupdf4llm`.
   2. `check <stage>`: validates one stage file at once, e.g. every opening in `map.yaml` has a partner that names it back.
   3. `assemble`: the stage files into one `adventure.yaml`, validated by the engine's schema.
-  4. `verify`, **the hard gate**: the agent is not done until it passes. Every location is reachable; no key is behind its own lock; a locked door is locked on both sides; every id referred to exists; the win flag can be set; every monster has a stat block; every obstacle can be passed by the hero's abilities; every flag the win or a lock depends on is set by a challenge, an item or a use, never by a roll the model must guess (Azzinax play test, 2026-11-14).
-- **Evals**, `uv run adventure-ingest eval <book>`: a conversion against the gold adventure, field by field (locations, links, monsters and where they are, items, locks, checks, hazards, the goal), as precision and recall per field. They tell whether a change to a skill made conversions better or worse. Every in-game error traced back to conversion becomes an eval case or a `verify` rule.
+  4. `check trace`: a checker other than the converter's own model has looked, and every finding has an answer. Together with `verify` this is "done".
+  5. `verify`, **the hard gate**: the agent is not done until it passes. Every location is reachable; no key is behind its own lock; a locked door is locked on both sides; every id referred to exists; the win flag can be set; every monster has a stat block; every obstacle can be passed by one Fighter's own rolls, or in another way; every flag the win or a lock depends on is set by a challenge, an item or a use, never by a roll the model must guess (Azzinax play test, 2026-11-14).
+- **Evals**, `uv run adventure-ingest eval <book>`: a conversion against the gold adventure, field by field (locations, links, monsters and where they are, items, locks, checks, hazards, the goal), as precision and recall per field; and fact by fact against the gold's `sorting.yaml`: is it read aloud, earned or never told, as the book has it (8.3)? They tell whether a change to a skill made conversions better or worse. Every in-game error traced back to conversion becomes an eval case or a `verify` rule.
 - **Copyright:** the plugin and its skills hold no book text; examples come from the repo's own small test book (an original adventure, PDF plus map image, plus its gold, in `evals/`). Gold adventures of bought books live only in `dnd-adventures`. `pytest` covers the code (`extract`, `check`, `assemble`, `verify`, `eval`) on the own test book; the agent itself is tested by a conversion and its eval report, not in `pytest`.
 - SRD 5.2 versus 2014 stat-block layouts are handled in the `creatures` skill.
 
@@ -488,7 +498,11 @@ Decided by Jelle 2026-11-14 (supersedes the same day's "separate application" wi
 
 ### 8.5 Test books and scaling to one player
 
-The stage is `adventure-ingest scale`.
+Built 2027-01-01 as part of `adventure-ingest assemble`, so that it cannot be forgotten. `creatures.yaml` says who the book is `written_for`; the stage files keep the book's own monsters, and `scale.md` lists what each fight was and is.
+- An encounter is everyone in one place but friends. Its XP against the party's budget gives its difficulty; one hero of level 1 gets the budget of that same difficulty (SRD 5.2.1, `srd/encounters.yaml`).
+- Fewer first: the strongest goes first. Who the story needs stays: a name, a challenge, an item, or the last one a guard asks to be defeated.
+- Then weaker: hit points and damage each times the square root of what is over, so the two together match the XP. Armor class and the chance to hit stay the book's.
+- `evals/fights.py` plays every fight out 200 times with the game's rules. On the test book made into one for five heroes: six goblins were won 0% of the time and 90% after scaling, an ogre 2% and 50%. Azzinax, written for one hero, is at 65 to 100%. No potion and no guardian are counted.
 
 **Test books in order (Jelle, 2026-11-14).** Skyhorn needs too much engine to come first, so start small and change one thing at a time:
 
@@ -499,7 +513,7 @@ The stage is `adventure-ingest scale`.
 
 The Goblin Cave says "Permission granted to print or photocopy this document for personal use only". The other two's licences are not checked.
 
-**Scaling to one player: shrink the fights when converting (Jelle, 2026-11-14).** Of the three options considered, this one: the conversion computes each encounter's difficulty for the party the book was written for and cuts it to one character's budget (fewer or weaker monsters). It is deterministic, so evals can check it, and the adventure text stays as written. Not chosen for now: Python-run companions (keeps the encounters, more engine work, a step towards multiplayer) and a stronger hero (bends 5e). Scaling is more than combat: the conversion must also check that one Fighter can solve every obstacle (skills a party would share, such as Arcana or Thieves' Tools), alone or through the ability-check fallback. Open: whether SRD 5.2 contains the per-character XP budget table (the 2024 DMG has one); check before relying on it.
+**Scaling to one player: shrink the fights when converting (Jelle, 2026-11-14).** Of the three options considered, this one: the conversion computes each encounter's difficulty for the party the book was written for and cuts it to one character's budget (fewer or weaker monsters). It is deterministic, so evals can check it, and the adventure text stays as written. Not chosen for now: Python-run companions (keeps the encounters, more engine work, a step towards multiplayer) and a stronger hero (bends 5e). Scaling is more than combat: the conversion must also check that one Fighter can solve every obstacle (skills a party would share, such as Arcana or Thieves' Tools), alone or through the ability-check fallback: `verify` does, with the numbers of the Fighter the game starts with, for every lock, challenge and hidden thing (2027-01-01). SRD 5.2.1 has the per-character XP budget table (checked 2027-01-01): at level 1 low 50, moderate 75, high 100.
 
 What extracting Revenge of Azzinax gave, and the engine gaps it exposed: `TEST_RESULTS.md`.
 

@@ -14,8 +14,8 @@ def test_combat_starts_when_a_hostile_creature_shares_the_party_location():
 def test_initiative_orders_combatants_and_creatures_before_the_party_act_first():
     state = state_with(fighter(), creatures=[goblin()])
     # Initiative: hero d20 10 + DEX 2 = 12; goblin 15 + 2 = 17 -> goblin first.
-    # Goblin picks a target (1d1 = 1, only the hero), attacks: 5 + 4 = 9 vs AC 17, miss.
-    events = start_combat(state, FixedDice([10, 15, 1, 5]))
+    # Goblin attacks the only hero there is: 5 + 4 = 9 vs AC 17, miss.
+    events = start_combat(state, FixedDice([10, 15, 5]))
     assert [e.type for e in events] == [
         "combat_started", "turn_started", "attack_rolled", "turn_started",
     ]
@@ -40,7 +40,7 @@ def test_full_combat_the_party_wins():
     state = apply_events(state, start_combat(state, FixedDice([15, 2])))
     assert active_combatant(state) == "hero"
     # Round 1: hero misses (3 + 5 = 8); goblin hits (14 + 4 = 18) for 1d6 3 + 2 = 5.
-    dice = FixedDice([3, 1, 14, 3])
+    dice = FixedDice([3, 14, 3])
     state = apply_events(state, _hero_attacks(state, "goblin", dice))
     state = apply_events(state, end_party_turn(state, dice))
     assert (state.party["hero"].hp, state.combat_round, active_combatant(state)) == (7, 2, "hero")
@@ -56,8 +56,8 @@ def test_full_combat_the_party_wins():
 
 def test_full_combat_the_party_loses_and_the_adventure_is_lost():
     state = state_with(fighter(hp=4), creatures=[goblin()])
-    # Goblin first (18 vs 3), picks the hero, hits (15 + 4 = 19) for 2 + 2 = 4: hero at 0.
-    events = start_combat(state, FixedDice([1, 16, 1, 15, 2]))
+    # Goblin first (18 vs 3), hits (15 + 4 = 19) for 2 + 2 = 4: hero at 0.
+    events = start_combat(state, FixedDice([1, 16, 15, 2]))
     assert [e.type for e in events][-4:] == [
         "damage_dealt", "character_defeated", "combat_ended", "adventure_lost",
     ]
@@ -70,7 +70,7 @@ def test_creature_turns_see_damage_from_earlier_creature_turns():
     # Two goblins act before the hero (hp 9). Goblin a hits for 2 + 2 = 4, goblin b
     # for 1 + 2 = 3: the hero ends at 2 HP, still standing, and it is the hero's turn.
     state = state_with(fighter(hp=9), creatures=[goblin("a"), goblin("b")])
-    events = start_combat(state, FixedDice([1, 18, 17, 1, 15, 2, 1, 15, 1]))
+    events = start_combat(state, FixedDice([1, 18, 17, 15, 2, 15, 1]))
     state = apply_events(state, events)
     assert [e.amount for e in events if e.type == "damage_dealt"] == [4, 3]
     assert "character_defeated" not in [e.type for e in events]

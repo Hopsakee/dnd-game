@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
+from adventure_ingest.scale import scale, unrated
 from adventure_ingest.stages import (
     STAGES,
     ChallengesStage,
@@ -19,8 +20,9 @@ from solo_dm.core.adventure.map_schema import AdventureMap
 from solo_dm.core.adventure.schema import Adventure
 
 
-def assemble(folder: Path) -> list[str]:
-    """Writes folder/adventure.yaml, or returns the problems and writes nothing."""
+def assemble(folder: Path, srd: Path) -> list[str]:
+    """Writes folder/adventure.yaml, or returns the problems and writes nothing. A
+    book for a party comes out with its fights cut down to one hero (scale.py)."""
     try:
         stages = {name: load_stage(folder, name) for name in STAGES}
         adventure_map = AdventureMap.model_validate(load_yaml(folder / "map.yaml"))
@@ -35,14 +37,33 @@ def assemble(folder: Path) -> list[str]:
     except ValidationError as invalid:
         return [f"adventure.yaml: {e['msg'].removeprefix('Value error, ')}"
                 for e in invalid.errors()]
+    for path in (folder / "creatures").glob("*.yaml"):
+        if load_yaml(path).get("scaled_from"):
+            path.unlink()  # of an earlier run
+    (folder / "scale.md").unlink(missing_ok=True)
+    party = stages["creatures"].written_for
+    if party.heroes > 1:
+        if problems := unrated(stages["creatures"].creatures, folder, srd):
+            return problems
+        scaled = scale(data, party, folder, srd)
+        data = scaled.adventure
+        for block in scaled.stat_blocks:
+            (folder / "creatures").mkdir(exist_ok=True)
+            (folder / "creatures" / f"{block.stat_block_id}.yaml").write_text(
+                dump_yaml(block.model_dump(mode="json", exclude_defaults=True)))
+        (folder / "scale.md").write_text(scaled.report)
     (folder / "adventure.yaml").write_text(
         "# Assembled by `adventure-ingest assemble` from the stage files next to it.\n"
-        + yaml.safe_dump(data, sort_keys=False, width=88, allow_unicode=True))
+        + dump_yaml(data))
     return []
 
 
 def load_yaml(path: Path):
     return yaml.safe_load(path.read_text())
+
+
+def dump_yaml(data) -> str:
+    return yaml.safe_dump(data, sort_keys=False, width=88, allow_unicode=True)
 
 
 def load_stage(folder: Path, name: str):

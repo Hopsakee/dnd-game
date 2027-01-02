@@ -27,9 +27,9 @@ def roll_d20(dice: DicePort, *, advantage: bool = False, disadvantage: bool = Fa
     return min(rolls), rolls, "disadvantage"
 
 
-def character_d20(character: Character, dice: DicePort
+def character_d20(character: Character, dice: DicePort, *, disadvantage: bool = False
                   ) -> tuple[int, list[int], RollMode, str | None]:
     """A character's d20: (kept, rolled, mode, the condition this roll uses up)."""
     ends = DISADVANTAGE_ON_NEXT_ROLL if DISADVANTAGE_ON_NEXT_ROLL in character.conditions else None
-    kept, rolls, mode = roll_d20(dice, disadvantage=ends is not None)
+    kept, rolls, mode = roll_d20(dice, disadvantage=disadvantage or ends is not None)
     return kept, rolls, mode, ends

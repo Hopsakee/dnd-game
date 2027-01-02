@@ -6,6 +6,7 @@ armor_class: 10
 hit_points: 4           # 1d8
 initiative_bonus: 0
 abilities: {STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10}
+challenge_rating: "0"
 attacks:
   - name: Club
     attack_bonus: 2

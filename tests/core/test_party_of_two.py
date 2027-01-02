@@ -23,8 +23,8 @@ def test_each_party_member_acts_on_their_own_turn_and_a_fallen_member_does_not_l
     state = apply_events(state, events)
     assert state.party["ally"].defeated is True
     assert (active_combatant(state), state.outcome) == ("hero", "playing")
-    # Hero misses; next round skips the fallen ally, the goblin can only pick the hero.
-    events = end_party_turn(state, FixedDice([1, 2]))
+    # Hero misses; next round skips the fallen ally, the goblin can only turn on the hero.
+    events = end_party_turn(state, FixedDice([2]))
     assert [(e.type, getattr(e, "target_id", None)) for e in events[:2]] == [
         ("turn_started", None), ("attack_rolled", "hero"),
     ]

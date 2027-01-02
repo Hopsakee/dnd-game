@@ -5,10 +5,12 @@ played (plan 3.5 step 7, 9), so a campaign can be resumed and rewound."""
 from pydantic import BaseModel, ValidationError
 
 from solo_dm.core.adventure.schema import Adventure
+from solo_dm.core.adventure.telling import Kind
 from solo_dm.core.ports import CampaignStorePort, DicePort, LLMPort, LorePort
 from solo_dm.core.state.apply import apply_events
 from solo_dm.core.state.events import Event
 from solo_dm.core.state.models import GameState
+from solo_dm.core.turn.comments import ShownText, TextComment, shown_texts
 from solo_dm.core.turn.intent import Intent
 from solo_dm.core.turn.outcome import earned_now, tell
 from solo_dm.core.turn.resolve import resolve_intent
@@ -143,10 +145,23 @@ class GameSession:
         return scene.model_copy(update={"lore": scene.lore + extra})
 
     def flag_last_turn(self, note: str) -> None:
+        note = note or "wrong"  # a flag without words is still a flag
         last = self.turns[-1]
         self.turns[-1] = last.model_copy(update={"flag_note": note})
         if self._store is not None:
             self._store.flag_turn(self.campaign_id, last.turn_number, note)
+
+    def shown_texts(self) -> list[ShownText]:
+        """What the player can comment on: only what he has read."""
+        last = self.turns[-1].narration if self.turns else None
+        return shown_texts(self.state, self.adventure, last)
+
+    def comment_on(self, text: ShownText, should_be: Kind, note: str = "") -> None:
+        """Keeps that a text belongs in another category, for the converter."""
+        if self._store is not None:
+            self._store.add_comment(self.campaign_id, TextComment(
+                **text.model_dump(), should_be=should_be, note=note,
+                turn_number=len(self.turns)))
 
     def _interpret(self, player_input: str, scene: SceneContext):
         error = None
@@ -197,7 +212,7 @@ def describe_intent(intent: Intent, scene: SceneContext) -> str:
         return f"try it with {how}" + (f" on {target}" if target else "")
     verb = {
         "move": f"go {exit_.direction}" if exit_ else "go somewhere",
-        "attack": "attack", "take": "take", "use_item": "use", "open": "open",
+        "attack": "attack", "taunt": "taunt", "take": "take", "use_item": "use", "open": "open",
         "unlock": "unlock", "talk": "talk to", "look": "look around", "search": "search",
         "examine": "examine", "wield": "wield",
     }[intent.action]

@@ -1,0 +1,43 @@
+# Scenario (8.1): badly hurt, one flees and drops the key, the other surrenders and
+# then talks. Both count as defeated.
+id: coward_and_captain
+title: Coward and Captain
+start_location: yard
+win_condition: {flag: chest_opened}
+locations:
+  - id: yard
+    name: Yard
+    description: A walled yard. Doors lead east, and north.
+    exits:
+      - {id: yard_to_guardroom, to: guardroom, direction: east, door: true}
+      - {id: yard_to_hall, to: hall, direction: north, door: true}
+  - id: guardroom
+    name: Guardroom
+    description: A bare room with a bench.
+    exits: [{id: guardroom_to_yard, to: yard, direction: west, door: true}]
+  - id: hall
+    name: Hall
+    description: A long hall under smoke-black beams.
+    exits: [{id: hall_to_yard, to: yard, direction: south, door: true}]
+locks:
+  - {exit: yard_to_hall, key: brass_key}
+  - {exit: hall_to_yard, key: brass_key}
+entities:
+  - {id: coward, srd_ref: lookout, location: guardroom, attitude: hostile,
+     behaviours: [flees]}
+  - id: captain
+    srd_ref: lookout
+    name: Captain Brume
+    location: hall
+    attitude: hostile
+    behaviours: [surrenders]
+    checks:
+      - id: ask_captain
+        goal: learn where the chest is
+        by: talk
+        requires: {defeated: [captain, coward]}
+        on_success:
+          set_flag: chest_opened
+          reveals: '"Under the third flagstone," he says, and looks at the floor.'
+items:
+  - {id: brass_key, name: Brass Key, carried_by: coward}

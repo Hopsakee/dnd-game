@@ -9,6 +9,7 @@ from starlette.testclient import TestClient
 from solo_dm.composition_root import build_web_app
 from solo_dm.infrastructure.llm.fake_llm import FakeLLM
 from solo_dm.infrastructure.persistence.sqlite_campaign_store import SQLiteCampaignStore
+from solo_dm.infrastructure.web.app import text_key
 from tests.playthroughs.test_campaigns import open_game, run
 
 
@@ -271,3 +272,37 @@ def test_an_adventure_without_a_player_map_keeps_the_node_map(tmp_path, store):
     page = client.get(f"/map/{game.session.campaign_id}").text
     assert "<clipPath" not in page and "Mossy Entrance" in page
     assert client.get(f"/map-image/{game.session.campaign_id}").status_code == 404
+
+
+def test_a_text_in_the_wrong_category_is_a_comment_for_the_converter(tmp_path, store):
+    """Jelle's comment on PR #34: choose the text, choose where it belongs."""
+    game, _ = open_game(store)
+    run(game, ["go north", "quit"])
+    campaign_id = game.session.campaign_id
+    client = web(tmp_path)
+    description = next(t for t in game.session.shown_texts() if "cracked pillars" in t.text)
+
+    page = client.get(f"/play/{campaign_id}").text
+    assert f'value="{text_key(description)}"' in page and "This text should be earned first" in page
+    for given in (*game.session.adventure.entities, *game.session.adventure.challenges()):
+        assert given.id not in page  # an id can give something away
+
+    def comment(**form):
+        return client.post(f"/comment/{campaign_id}", data=form, headers=HTMX).text
+    said = comment(kind="earned", text=text_key(description), note="only after a search")
+    assert "Noted: this text should be earned first." in said and oob_ids(said) == {"controls"}
+    same = comment(kind="read_aloud", text=text_key(description))
+    assert "how it was told (told right away)" in same
+    assert "Choose the text again" in comment(kind="earned", text="gone")
+    assert "Choose what the comment is" in comment(kind="nonsense", text=text_key(description))
+    assert "Flagged the last turn." in comment(kind="wrong", note="too vague")
+
+    stored = SQLiteCampaignStore(tmp_path / "campaigns.db")
+    assert stored.load(campaign_id).turns[0].flag_note == "too vague"
+    [kept] = stored.comments("core_five_rooms")
+    assert (kept["at"], kept["source"], kept["told_as"], kept["should_be"],
+            kept["turn_number"]) == ("hall", "hall", "read_aloud", "earned", 1)
+    assert kept["text"] == description.text and kept["note"] == "only after a search"
+    assert stored.comments("another_book") == []
+    stored.rewind(campaign_id, 0)
+    assert len(stored.comments()) == 1  # it is about the book, not about the turn

@@ -41,8 +41,8 @@ def test_wielding_a_carried_weapon_makes_the_attacks_use_it_with_its_curse():
     resolution, armed = do(holding_the_hammer(), action="wield", item_id="hammer")
     assert [e.type for e in resolution.events] == ["weapon_wielded"]
     in_den = armed.model_copy(update={"party_location": "den"})
-    # Initiative: hero 15+2, goblin 1+2; attack d20 15 hits; d8 5, +3 STR, -d4 3.
-    resolution, _ = do(in_den, [15, 1, 15, 5, 3], action="attack", target_id="goblin")
+    # Initiative: hero 15+2, goblin 1+2; attack d20 15 hits; d8 5, +3 STR, -d4 3; it misses.
+    resolution, _ = do(in_den, [15, 1, 15, 5, 3, 2], action="attack", target_id="goblin")
     attack = next(e for e in resolution.events if e.type == "attack_rolled")
     damage = next(e for e in resolution.events if e.type == "damage_dealt")
     assert attack.attack_name == "Bejewelled Warhammer"
@@ -52,7 +52,7 @@ def test_wielding_a_carried_weapon_makes_the_attacks_use_it_with_its_curse():
 def test_the_curse_never_heals_the_target():
     _, armed = do(holding_the_hammer(), action="wield", item_id="hammer")
     in_den = armed.model_copy(update={"party_location": "den"})
-    resolution, _ = do(in_den, [15, 1, 15, 1, 4], action="attack", target_id="goblin")
+    resolution, _ = do(in_den, [15, 1, 15, 1, 4, 2], action="attack", target_id="goblin")
     damage = next(e for e in resolution.events if e.type == "damage_dealt")
     assert damage.amount == 0  # 1 + 3 - 4
 

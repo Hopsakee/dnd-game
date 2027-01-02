@@ -74,3 +74,26 @@ What play tests, trial conversions and extraction showed. The decisions that cam
 - The two models judge differently what could plausibly work: doing a handstand to be paid was worth a roll to Haiku, and not to Sonnet.
 
 **Gold Azzinax against the rule.** Besides Hye-young's payment three more things gave something away: the cracked ceiling in the description of the cave entrance (the falling rocks are to be noticed, DC 10), and the ids `cursed_warhammer` and `ring_of_safety`, which the narrator sees. Not solved: a cursed weapon's `-1d4 damage` shows in the inventory as soon as it is taken.
+
+## M8, spoiler-free: findings
+
+**Trial conversion of Azzinax, with nobody to ask (2027-01-01).** Headless, Fable as the converter and Opus as the checker, 11 minutes, 73 turns, $5.42 at list price (the trial of 2026-11-16: 7 minutes, $2.21, without a checker). It asked nothing, its last message names nothing from the book, and `verify` and `check trace` pass. The copy of dnd-game it worked in had no gold and no plan, and its transcript shows it read only the book, the test book and the schemas.
+- **Sorting: 20 of 20 facts as the book has them.** At first 19: the gold's words for the empty grave did not match its phrasing ("no coffin, no bones"), so the pattern is now wider.
+- **Eval: one real difference.** Items, locks, hazards and the goal score 1.00. The passage that runs off the map became a corridor of its own, where the gold makes it an opening: recall 0.93 on links and openings. The rest is extra, not wrong: the children, the freeing of the boy and the spirit as people to talk to.
+- That one corridor renumbered all later ones, and the eval then gave links 0.40. It now knows a corridor by its cells on the map.
+- **The checker found 10 things; 3 led to a fix** (a potion still on offer after the pay was asked, the boy's screams not heard on entering, a history nobody could ask for), 3 were rejected with the passage, 4 are engine gaps. None was invented.
+- Rules added to the skills: a passage off the map's edge, whose cell an archway is, a check that blocks the only way. To the agent: one command per call (nine were refused), and no hint about a gap in the last message. Not yet tried in a run.
+- Not tested: a book without a gold. That is Jelle's own conversion of The Goblin Cave.
+
+## Monster behaviour: findings
+
+**Live tests (2027-01-02, 01:01).** 62 of 62 pass on Haiku 5.5 and on Sonnet 5.6, one run each ($0.04 and $0.70). Four are new: two ways to draw a monster off a friend are read as `taunt`, a creature that fled is told as gone with its key left lying, an ambush is told as a surprise. This was also the first full run since the cleanups after M8.6.
+- Not covered live: a surrender, and two or more monsters that each do something else in one turn.
+
+**Found while building.** A hero who attacked a bystander and won initiative struck twice, because the first blow did not count as a turn. The fights eval had the same advantage in it, and skipped ambushes: for an ambush it said 94% won where the game gives 76%.
+
+**Comment box (2027-01-02, Jelle's comment on PR #34).** In games played at random on all 18 scenarios, every text the box offers was on a screen before (`tests/playthroughs/test_comment_box.py`). The first version offered an item's description while only its name was showing. The same test found an older bug: a trap that had gone off could still be found by a search, and the fallback storyteller crashed on it.
+- Known limit: what someone is doing (their `activity`) can no longer be commented on once they fight or are dead.
+- Not tested: the converter working through real comments.
+
+**Cleanup review of the whole PR (2027-01-02).** Two bugs came out of it, both fixed with a test. A creature that had surrendered and was attacked again still counted as defeated, so its guard stood open while it was swinging. And the blow that opens a fight landed on a target that had fled or given up just before it. Fight rates and random games gave the same numbers before and after the cleanup.

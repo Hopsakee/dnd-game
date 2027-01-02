@@ -103,3 +103,18 @@ def test_resuming_an_unknown_campaign_says_how_to_list_them(tmp_path, capsys):
     root = project_with_campaigns_in(tmp_path)
     assert main(["play", "--fake", "--campaign", "7"], root=root) == 2
     assert "No campaign 7" in capsys.readouterr().err
+
+
+def test_comments_come_out_as_yaml(tmp_path, capsys):
+    import yaml
+
+    from solo_dm.composition_root import campaign_store
+    from tests.playthroughs.test_campaigns import open_game
+
+    root = project_with_campaigns_in(tmp_path)
+    game, _ = open_game(campaign_store(root))
+    text = game.session.shown_texts()[0]
+    game.session.comment_on(text, "never_told", 'why: "so"')
+    assert main(["comments", "--adventure", "core_five_rooms"], root=root) == 0
+    [found] = yaml.safe_load(capsys.readouterr().out)["comments"]
+    assert found["text"] == text.text and found["note"] == 'why: "so"'

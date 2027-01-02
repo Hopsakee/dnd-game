@@ -44,7 +44,8 @@ uv run solo-dm cost                       # model spend per day and per campaign
 ```
 
 Shortcuts: `a` is attack (`a goblin`), `n`/`s`/`e`/`w` go that way, `i` shows
-what you wear, wield and carry. A location in an adventure may have `senses:`
+what you wear, wield and carry. In a fight, a creature at a
+distance says so behind its name; attacking it with a sword closes in first. A location in an adventure may have `senses:`
 (a smell or sound, e.g. `woodsmoke`), which the rooms next door can notice;
 keep it to things that do not change in play.
 
@@ -100,6 +101,11 @@ a new game. In a campaign: Play (the story, a box with the room, buttons for
 what can be done here and an input line that takes the same shortcuts and
 commands as the terminal), Character, Inventory and Map (the discovered rooms,
 yours highlighted). Cost shows the model spend.
+
+Did the game tell you something at once that you should have earned, or the other
+way round? **Comment**, under the input, takes the text and where it belongs.
+`uv run solo-dm comments` prints them for the converter
+(`plugins/adventure-converter/README.md`).
 
 It listens on 127.0.0.1 only. Tailscale is the only gate: the app has no login.
 
@@ -168,7 +174,8 @@ that clone, so on the Mac clone it next to `dnd-game` before
 
 M8: a book is converted by an agent in Claude Code
 (`plugins/adventure-converter/`), with `adventure-ingest` to extract, check,
-assemble, verify and score the result.
+assemble, verify and score the result. It asks nothing and shows nothing of the book:
+it records its judgement calls in a trace, and a second model checks the result.
 
 M8.5: advantage and disadvantage, a condition that gives it, challenges, items
 and uses with a `requires` guard, and places inside a room (`within`).
@@ -209,8 +216,8 @@ Prompts live in `src/solo_dm/infrastructure/llm/prompts/`.
 - `src/solo_dm/infrastructure/`: adapters (dice, SRD data, settings).
 - `srd/`: SRD 5.2 data the engine uses, as YAML.
 - `adventures/`: `core_five_rooms` (smoke test) and one scenario per mechanic.
-- `src/adventure_ingest/`: converting a book (M8): extract, check, assemble, verify,
-  eval. Imports only the engine's adventure schema; `tests/test_ingest_architecture.py`.
+- `src/adventure_ingest/`: converting a book (M8): trace, extract, check, assemble,
+  verify, eval. Imports only the engine's adventure schema; `tests/test_ingest_architecture.py`.
 - `plugins/adventure-converter/`: the Claude Code agent and skills that convert a
   book; its README has the start command.
 - `evals/millers_cellar/`: the own test book (original, free to copy) and its gold.

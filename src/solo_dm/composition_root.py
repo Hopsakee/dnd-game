@@ -6,10 +6,13 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+import yaml
 from rich.console import Console
 
 from solo_dm.core.adventure.initial_state import initial_state
+from solo_dm.core.adventure.schema import Adventure
 from solo_dm.core.ports import CampaignStorePort, DicePort, LLMPort
+from solo_dm.core.state.models import GameState
 from solo_dm.core.turn.session import GameSession
 from solo_dm.infrastructure.adventures.yaml_adventure_source import (
     UnknownAdventure,
@@ -50,17 +53,22 @@ def build_session(
     lore = FtsLoreIndex(settings.paths.lore)
     if store is not None and campaign_id is not None:
         return GameSession.resume(store, campaign_id, llm, dice, lore)
-    catalog = YamlSrdCatalog(settings.paths.srd)
-    source = adventure_source(settings)
+    adventure, state = opening(adventure_source(settings), YamlSrdCatalog(settings.paths.srd),
+                               adventure_id)
+    if store is None:
+        return GameSession(adventure, state, llm, dice, lore=lore)
+    return GameSession.start_campaign(store, adventure, state, llm, dice, lore)
+
+
+def opening(source: YamlAdventureSource, catalog: YamlSrdCatalog, adventure_id: str
+            ) -> tuple[Adventure, GameState]:
+    """The adventure and the state it starts in, with the premade Fighter."""
     adventure = source.load(adventure_id)
     hero = catalog.premade_character("fighter_level_1", character_id=SOLO_ACTOR, player_id="jelle")
     own = source.stat_blocks(adventure_id)  # the book's own monsters before the SRD's
     bestiary = {e.srd_ref: own.get(e.srd_ref) or catalog.stat_block(e.srd_ref)
                 for e in adventure.entities}
-    state = initial_state(adventure, [hero], bestiary)
-    if store is None:
-        return GameSession(adventure, state, llm, dice, lore=lore)
-    return GameSession.start_campaign(store, adventure, state, llm, dice, lore)
+    return adventure, initial_state(adventure, [hero], bestiary)
 
 
 def adventure_source(settings) -> YamlAdventureSource:
@@ -145,6 +153,9 @@ def main(argv: list[str] | None = None, root: Path = PROJECT_ROOT) -> int:
     turns.add_argument("campaign", type=int)
     turns.add_argument("--fallback", action="store_true", help="only ability-check fallbacks")
     turns.add_argument("--rejected", action="store_true", help="only rejected intents")
+    comments = commands.add_parser(
+        "comments", help="your spoiler-free comments, as YAML for the converter")
+    comments.add_argument("--adventure", help="only those on this adventure")
     commands.add_parser("cost", help="print model spend per day and per campaign")
     web = commands.add_parser("web", help="serve the web app (FastHTML + htmx)")
     web.add_argument("--host", default="127.0.0.1",
@@ -162,7 +173,7 @@ def main(argv: list[str] | None = None, root: Path = PROJECT_ROOT) -> int:
         return 0
     try:
         return {"play": _play, "campaigns": _campaigns, "rewind": _rewind,
-                "turns": _turns}[args.command](args, root)
+                "turns": _turns, "comments": _comments}[args.command](args, root)
     except (UnknownAdventure, UnknownCampaign) as unknown:
         print(unknown, file=sys.stderr)
         return 2
@@ -224,6 +235,14 @@ def _turns(args, root: Path) -> int:
               + (f"  [{'; '.join(marks)}]" if marks else ""))
     if not log:
         print("No turns.")
+    return 0
+
+
+def _comments(args, root: Path) -> int:
+    found = campaign_store(root).comments(args.adventure)
+    # Plain data, quoted as YAML needs it; the converter's agent reads it.
+    print(yaml.safe_dump({"comments": found}, sort_keys=False, allow_unicode=True, width=90),
+          end="")
     return 0
 
 

@@ -1,0 +1,21 @@
+# Scenario (8.1): goblins that shoot from a distance and slip away when reached,
+# one of which closes in although it has a bow.
+id: archers
+title: Archers
+start_location: path
+win_condition: {flag: banner_taken}
+locations:
+  - id: path
+    name: Forest Path
+    description: A muddy path. A clearing opens to the east.
+    exits: [{id: path_to_clearing, to: clearing, direction: east}]
+  - id: clearing
+    name: Clearing
+    description: A wide clearing around a fallen oak.
+    exits: [{id: clearing_to_path, to: path, direction: west}]
+entities:
+  - {id: archer, srd_ref: goblin_warrior, location: clearing, attitude: hostile,
+     behaviours: [shoots]}
+  - {id: brawler, srd_ref: goblin_warrior, name: Snag, location: clearing, attitude: hostile}
+items:
+  - {id: banner, name: Torn Banner, location: clearing, on_take: {set_flag: banner_taken}}

@@ -43,7 +43,7 @@ def test_core_five_rooms_plays_from_start_to_win():
 
 
 def test_core_five_rooms_can_be_lost():
-    outcome, events, game, text = play("core_five_rooms", CORE_WIN, seed=4)
+    outcome, events, game, text = play("core_five_rooms", CORE_WIN, seed=21)
     assert outcome == "lost"
     assert events[-2:] == ["combat_ended", "adventure_lost"]
     assert game.session.state.party["hero"].defeated is True
@@ -51,7 +51,7 @@ def test_core_five_rooms_can_be_lost():
 
 def test_scenario_goblin_fight_won_and_lost():
     assert play("scenarios/goblin_fight", GOBLIN_FIGHT, seed=0)[0] == "won"
-    assert play("scenarios/goblin_fight", GOBLIN_FIGHT, seed=4)[0] == "lost"
+    assert play("scenarios/goblin_fight", GOBLIN_FIGHT, seed=21)[0] == "lost"
 
 
 def test_scenario_locked_door_with_the_key():

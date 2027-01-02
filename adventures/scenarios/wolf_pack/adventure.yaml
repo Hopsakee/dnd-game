@@ -1,0 +1,20 @@
+# Scenario (8.1): two wolves. With both in reach each bites with advantage; the
+# last one does not.
+id: wolf_pack
+title: Wolf Pack
+start_location: path
+win_condition: {flag: collar_taken}
+locations:
+  - id: path
+    name: Hill Path
+    description: A stony path. A hollow lies to the east.
+    exits: [{id: path_to_hollow, to: hollow, direction: east}]
+  - id: hollow
+    name: Hollow
+    description: A hollow full of old bones.
+    exits: [{id: hollow_to_path, to: path, direction: west}]
+entities:
+  - {id: wolf_1, srd_ref: wolf, location: hollow, attitude: hostile}
+  - {id: wolf_2, srd_ref: wolf, location: hollow, attitude: hostile}
+items:
+  - {id: collar, name: Spiked Collar, location: hollow, on_take: {set_flag: collar_taken}}
