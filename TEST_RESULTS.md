@@ -84,3 +84,10 @@ What play tests, trial conversions and extraction showed. The decisions that cam
 - **The checker found 10 things; 3 led to a fix** (a potion still on offer after the pay was asked, the boy's screams not heard on entering, a history nobody could ask for), 3 were rejected with the passage, 4 are engine gaps. None was invented.
 - Rules added to the skills: a passage off the map's edge, whose cell an archway is, a check that blocks the only way. To the agent: one command per call (nine were refused), and no hint about a gap in the last message. Not yet tried in a run.
 - Not tested: a book without a gold. That is Jelle's own conversion of The Goblin Cave.
+
+## Monster behaviour: findings
+
+**Live tests (2027-01-02, 01:01).** 62 of 62 pass on Haiku 5.5 and on Sonnet 5.6, one run each ($0.04 and $0.70). Four are new: two ways to draw a monster off a friend are read as `taunt`, a creature that fled is told as gone with its key left lying, an ambush is told as a surprise. This was also the first full run since the cleanups after M8.6.
+- Not covered live: a surrender, and two or more monsters that each do something else in one turn.
+
+**Found while building.** A hero who attacked a bystander and won initiative struck twice, because the first blow did not count as a turn. The fights eval had the same advantage in it, and skipped ambushes: for an ambush it said 94% won where the game gives 76%.
