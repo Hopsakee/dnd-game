@@ -32,7 +32,7 @@ it holds place by place: who is there, what lies there, every door and how it
 opens, every check with its difficulty, every trap, what people know, where the
 story ends. Then compare the conversion with your list. Report only:
 
-- given_away: the player reads every name, description, activity and senses, and
+- given_away: the player reads every name (of a creature with "seen_as" only that), description, activity and senses, and
   every item without "requires" or "hidden", on walking in. One of these tells what
   the book gives only to a hero who asks, searches, looks closely or succeeds, or
   only to the game master.

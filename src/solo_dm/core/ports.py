@@ -85,6 +85,10 @@ class CampaignStorePort(ABC):
         """Store one turn, its events and the snapshot after it, in one transaction."""
 
     @abstractmethod
+    def set_opening(self, campaign_id: int, opening: str) -> None:
+        """Keep how the story started. A rewind to the start leaves it."""
+
+    @abstractmethod
     def flag_turn(self, campaign_id: int, turn_number: int, note: str) -> None:
         """Attach the player's flag note to a turn in play."""
 
@@ -104,3 +108,8 @@ class CampaignStorePort(ABC):
     def rewind(self, campaign_id: int, to_turn: int) -> None:
         """Return to the state after to_turn (0: the start). Later turns are marked
         superseded, never deleted."""
+
+    @abstractmethod
+    def remove(self, campaign_id: int) -> None:
+        """Take a campaign off the list. It is kept, marked as removed, so the
+        player's flags and comments are not lost."""

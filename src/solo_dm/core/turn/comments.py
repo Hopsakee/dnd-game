@@ -48,8 +48,9 @@ def _parts_read(state: GameState, adventure: Adventure, scene: SceneContext
     exits = {e.exit_id for e in scene.exits}
     parts = {
         "name": [scene.location_id, *state.sprung_hazards, *(h.hazard_id for h in scene.hazards),
-                 *(c.creature_id for c in scene.creatures), *(i.item_id for i in scene.items),
-                 *(i.id for i in taken)],
+                 *(c.creature_id for c in scene.creatures if c.named),
+                 *(i.item_id for i in scene.items), *(i.id for i in taken)],
+        "seen_as": [c.creature_id for c in scene.creatures],
         "description": [scene.location_id,
                         *(i.id for i in taken if not (i.coins or i.weapon))],
         "senses": [e.to for e in adventure.location(scene.location_id).exits if e.id in exits],

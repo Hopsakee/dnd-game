@@ -23,7 +23,7 @@ class SceneExit(BaseModel):
     leads_to: str | None  # location name once discovered
     locked: bool
     stuck: bool = False  # closed but not locked: forced open, not unlocked (M7)
-    door: bool = False
+    door: bool = False  # for the models: a door, not an open way
 
 
 class SceneCreature(BaseModel):
@@ -33,8 +33,12 @@ class SceneCreature(BaseModel):
     alive: bool
     activity: str | None = None
     at_a_distance: bool = False  # in a fight: out of a sword's reach
-    # "the Goblin Warrior", but "Wenna": for the game's own sentences, not the models.
-    in_a_sentence: str = Field(default="", exclude=True)
+    named: bool = Field(default=False, exclude=True)
+
+    @property
+    def in_a_sentence(self) -> str:
+        """"the Goblin Warrior", but "Wenna": for the game's own sentences."""
+        return self.name if self.named else f"the {self.name}"
 
 
 class SceneItem(BaseModel):
@@ -138,8 +142,12 @@ class SceneContext(PerceivedScene):
 
     challenges: list[SceneChallenge] = []
 
-    def for_narrator(self, known: list[str] | None = None) -> NarratorScene:
+    def for_narrator(self, known: list[str] | None = None, speaks_to: str | None = None
+                     ) -> NarratorScene:
+        """Of the companions only the one the player speaks to: nobody has introduced
+        them, so the storyteller does not bring them up."""
         seen = {name: getattr(self, name) for name in PerceivedScene.model_fields}
+        seen["companions"] = [c for c in self.companions if c.companion_id == speaks_to]
         return NarratorScene(**seen, known=known or [])
 
     def without_goal(self, target_id: str | None) -> str | None:
@@ -239,7 +247,7 @@ def build_scene(state: GameState, adventure: Adventure) -> SceneContext:
                 creature_id=c.creature_id, name=c.name, attitude=c.attitude, alive=c.alive,
                 activity=_activity(c, adventure),
                 at_a_distance=c.attitude == "hostile" and not in_reach(state, c.creature_id),
-                in_a_sentence=c.in_a_sentence(),
+                named=c.named,
             )
             for c in state.creatures.values()
             if c.location == location.id

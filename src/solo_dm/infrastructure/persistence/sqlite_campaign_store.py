@@ -7,7 +7,6 @@ from datetime import datetime
 from pathlib import Path
 
 from sqlite_utils import Database
-from sqlite_utils.db import NotFoundError
 
 from solo_dm.core.adventure.schema import Adventure
 from solo_dm.core.ports import CampaignStorePort, CampaignSummary
@@ -24,7 +23,9 @@ create table if not exists campaigns (
     title text not null,
     created_at text not null,
     adventure_copy text not null,     -- frozen adventure JSON
-    initial_state text not null       -- turn-0 state JSON, incl. the party; replay starts here
+    initial_state text not null,      -- turn-0 state JSON, incl. the party; replay starts here
+    opening text,                     -- how the storyteller set the scene, before turn 1
+    removed_at text                   -- taken off the list by the player; null while it is on it
 );
 create table if not exists players (
     campaign_id integer not null references campaigns,
@@ -95,6 +96,8 @@ class SQLiteCampaignStore(CampaignStorePort):
         self._db = Database(path)
         self._db.execute("pragma foreign_keys = on")
         self._db.executescript(SCHEMA)
+        # A database from before 2027-01-02.
+        self._db.table("campaigns").add_missing_columns([{"opening": "", "removed_at": ""}])
 
     def create(self, adventure: Adventure, initial_state: GameState) -> int:
         with self._db.atomic():
@@ -125,6 +128,13 @@ class SQLiteCampaignStore(CampaignStorePort):
                 for seq, e in enumerate(turn.events))
             self._db.table("snapshots").insert(
                 {"turn_id": turn_id, "state": state.model_dump_json()})
+
+    def set_opening(self, campaign_id: int, opening: str) -> None:
+        self._db.table("campaigns").update(campaign_id, {"opening": opening})
+
+    def remove(self, campaign_id: int) -> None:
+        self._campaign_row(campaign_id)
+        self._db.table("campaigns").update(campaign_id, {"removed_at": _now()})
 
     def flag_turn(self, campaign_id: int, turn_number: int, note: str) -> None:
         with self._db.atomic():
@@ -161,6 +171,7 @@ class SQLiteCampaignStore(CampaignStorePort):
             initial_state=initial,
             turns=[self._turn(row) for row in rows],
             state=state,
+            opening=campaign["opening"],
         )
 
     def list_campaigns(self) -> list[CampaignSummary]:
@@ -176,6 +187,7 @@ class SQLiteCampaignStore(CampaignStorePort):
                             json_extract(c.initial_state, '$.outcome')) as outcome
             from campaigns c
             left join turns t on t.campaign_id = c.campaign_id and t.superseded_at is null
+            where c.removed_at is null
             group by c.campaign_id order by c.campaign_id
             """
         )
@@ -209,11 +221,12 @@ class SQLiteCampaignStore(CampaignStorePort):
                 for row in rows]
 
     def _campaign_row(self, campaign_id: int) -> dict:
-        try:
-            return self._db.table("campaigns").get(campaign_id)
-        except NotFoundError:
+        row = next(self._db.table("campaigns").rows_where(
+            "campaign_id = ? and removed_at is null", [campaign_id]), None)
+        if row is None:
             raise UnknownCampaign(
-                f"No campaign {campaign_id}. List them with: solo-dm campaigns") from None
+                f"No campaign {campaign_id}. List them with: solo-dm campaigns")
+        return row
 
     def _turn(self, row: dict) -> TurnRecord:
         events = [

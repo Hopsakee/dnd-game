@@ -12,13 +12,15 @@ creatures:
   attitude: hostile
 - id: old_grist
   srd_ref: old_grist
+  name: Old Grist
   location: room3
   attitude: indifferent
   activity: sits at the table counting coins
 # A person to talk to; what she pays when asked is in challenges.yaml.
-- id: wenna
+- id: young_woman
   srd_ref: commoner
   name: Wenna
+  seen_as: young woman
   location: yard
   attitude: friendly
-  activity: the miller's daughter, waits by the water wheel
+  activity: waits by the water wheel

@@ -15,7 +15,7 @@ def test_scenario_archers_shoot_and_slip_away_while_the_other_closes_in():
     used = {(e.actor_id, e.attack_name) for e in _events(game, "attack_rolled")}
     assert ("archer", "Shortbow") in used and ("archer", "Scimitar") not in used
     assert ("brawler", "Shortbow") not in used
-    assert "Goblin Warrior (at a distance)" in text
+    assert "go east" in text
     assert play("scenarios/archers", lines, seed=0)[0] == "won"
 
 
@@ -38,7 +38,7 @@ def test_scenario_coward_flees_without_the_key_and_the_captain_surrenders():
     assert events.index("creature_fled") < events.index("creature_surrendered")
     assert "creature_died" not in events
     assert "Lookout flees. The Brass Key falls to the floor." in text
-    assert "Captain Brume (has surrendered)" in text
+    assert "Captain Brume has surrendered." in " ".join(text.split())
 
 
 def test_scenario_wolf_pack_bites_with_advantage_until_one_is_left():

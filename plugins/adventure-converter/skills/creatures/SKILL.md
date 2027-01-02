@@ -29,13 +29,20 @@ One entry per creature, not per kind: two goblin warriors are `goblin_1` and
   description: `srd_ref: commoner` unless the book gives a stat block, their
   own `name`, usually `friendly`, and an `activity`. What they tell when asked
   is a challenge at them (skill `challenges`), never in `activity`.
-- `name`: only for someone with a name of their own, as the hero would learn it
-  on meeting them. Without it the game shows the stat block's name.
+- `name`: only for someone with a name of their own, also when their stat block has the
+  same one (Old Grist). Without it the game shows the stat block's name.
+- `seen_as`: what the hero sees before they say who they are, a few words without an
+  article: "old woman", "young woman". The game calls them that until the challenge with
+  `tells_name` (skill `challenges`). Needed for everyone with a `name` the hero has
+  not heard yet and who would tell it. Leave it out for someone the hero already
+  knows of, or who never says it.
+- `id`: after `seen_as`, not after the name: `old_woman`. Ids reach the game's models.
 - `attitude`: `hostile` when it attacks on sight; `indifferent` when it talks,
   waits or ignores the hero first; `friendly` when it helps.
-- `activity`: what it is doing when the hero arrives ("sits at the table
-  counting coins"), in your words. Shown until it turns hostile, to everyone who
-  walks in: only what can be seen.
+- `activity`: what it is doing when the hero arrives, in your words, as the rest of a
+  sentence that starts with who it is: "sits at the table counting coins". Told until
+  it turns hostile, to everyone who walks in: only what can be seen, never why, who
+  they are or what they want.
 - `group`: creatures that fight together get the same group: attack one and all
   turn hostile. When the book does not say whether a lurking creature joins a
   fight: it does if it can see it. That is a call for `trace.yaml`.

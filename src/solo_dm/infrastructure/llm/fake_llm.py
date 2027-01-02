@@ -6,6 +6,7 @@ from typing import Any
 
 from solo_dm.core.ports import LLMPort
 from solo_dm.core.turn.outcome import TurnOutcome
+from solo_dm.core.turn.player_view import place_in_prose
 from solo_dm.core.turn.scene import COINS_ID, NarratorScene, PerceivedScene, SceneContext
 
 # Checked in order, and each entry is a regex: "take" comes before "unlock" so
@@ -22,7 +23,7 @@ VERBS = [
     ("search", ["search", "loot", "frisk", "rummage"]),
     ("examine", ["examine", "inspect", "study"]),
     ("look", ["look"]),
-    ("talk", ["ask", "greet", "speak"]),
+    ("talk", ["ask", "greet", "speak", "talk to"]),
     ("move", ["go", "move", "walk", "head", "run", "enter", "north", "south", "east", "west"]),
 ]
 STOPWORDS = {"the", "a", "an", "to", "at", "of"}
@@ -71,6 +72,8 @@ class FakeLLM(LLMPort):
             e.type in ("hidden_found", "body_searched") for e in outcome.events
         ):
             lines.append("You find nothing.")
+        if outcome.arrived:
+            lines.append(place_in_prose(scene))
         return " ".join(line for line in lines if line) or "Nothing much happens."
 
 

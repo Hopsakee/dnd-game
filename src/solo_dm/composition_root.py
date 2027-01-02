@@ -121,6 +121,7 @@ def build_web_app(
         open_session=open_session,
         new_session=new_session,
         list_campaigns=lambda: SQLiteCampaignStore(path).list_campaigns(),
+        remove_campaign=lambda campaign_id: SQLiteCampaignStore(path).remove(campaign_id),
         adventures=lambda: adventure_source(settings).available(),
         cost_report=lambda: CostLog(settings.paths.llm_call_log).report(),
         actor_id=SOLO_ACTOR,

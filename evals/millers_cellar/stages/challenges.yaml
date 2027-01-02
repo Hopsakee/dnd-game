@@ -50,12 +50,25 @@ challenges:
     reveals: >
       Grist taps the table. "That door? Nobody comes in that way, friend. Not
       unless they put their back into the millstone upstairs."
+# Told unasked to whoever speaks to her, and only then is she more than a stranger.
+- at: young_woman
+  id: hear_her_out
+  goal: find out who the young woman is and what has happened
+  by: talk
+  unasked: true
+  on_success:
+    set_flag: wenna_heard
+    tells_name: true
+    reveals: >
+      "You came! I am Wenna, the miller's daughter. Men broke into our cellar, beat
+      my father and took the ledger." She points at the hatch and holds out a small
+      flask. "It is down there. Take this, it heals."
 # Earned without a roll: the action in `by`, and the text it earns.
-- at: wenna
+- at: young_woman
   id: ask_to_be_paid
   goal: be paid for the help instead of getting the potion
   by: talk
-  requires: {not_flags: [took_potion]}
+  requires: {flags: [wenna_heard], not_flags: [took_potion]}
   on_success:
     set_flag: pay_offered
     reveals: >

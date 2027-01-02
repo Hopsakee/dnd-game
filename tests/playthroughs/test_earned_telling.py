@@ -77,10 +77,10 @@ def test_the_silver_is_not_on_the_item_list_until_it_is_earned():
     game = build_terminal_game(ADVENTURE, FixedDice([]), FakeLLM(), Console(file=screen, width=500))
     game.handle("look")
     assert "Silver" not in screen.getvalue()
-    assert "Here: Wenna (stands by the water wheel, wringing her hands)" in screen.getvalue()
+    assert "Wenna stands by the water wheel, wringing her hands." in screen.getvalue()
     game.handle("ask Wenna about payment")
     game.handle("look")
-    assert "Items: Wenna's Silver" in screen.getvalue()
+    assert "You see Wenna's Silver." in screen.getvalue()
 
 
 def test_the_web_app_shows_an_earned_text_with_its_turn_and_again_after_a_reload(tmp_path):

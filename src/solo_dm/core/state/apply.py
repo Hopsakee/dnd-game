@@ -20,6 +20,7 @@ from solo_dm.core.state.events import (
     CreatureDied,
     CreatureDrawn,
     CreatureFled,
+    CreatureNamed,
     CreatureSurrendered,
     DamageDealt,
     DistanceChanged,
@@ -145,6 +146,8 @@ def apply_event(state: GameState, event: Event) -> GameState:
             return state.model_copy(update={"quest_flags": (*state.quest_flags, flag)})
         case AttitudeChanged(target_id=target_id, attitude=attitude):
             return _update_combatant(state, target_id, attitude=attitude)
+        case CreatureNamed(target_id=target_id, name=name):
+            return _update_combatant(state, target_id, name=name, named=True)
         case AdventureWon():
             return state.model_copy(update={"outcome": "won"})
         case _:

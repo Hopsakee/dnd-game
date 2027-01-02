@@ -2,7 +2,8 @@
 # for `adventure-ingest eval`. `words` match only a text that tells the fact;
 # never_told is for what no text may say at that place.
 facts:
-  - {fact: Wenna offers a potion, kind: read_aloud, at: yard, words: 'potion|flask'}
+  - {fact: Wenna offers a potion, kind: earned, at: yard, words: 'potion|flask'}
+  - {fact: who the young woman is, kind: earned, at: yard, words: 'Wenna|daughter'}
   - {fact: Wenna pays if asked, kind: earned, at: yard, words: 'silver|egg money|\bpay'}
   - {fact: the hatch to the cellar, kind: read_aloud, at: yard, words: 'hatch|trapdoor'}
   - {fact: the millstone is joined to a rod, kind: earned, at: room2, words: '\brod\b'}

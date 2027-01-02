@@ -150,6 +150,7 @@ entities:
   - {id: goblin_2, srd_ref: goblin_warrior, location: room4, attitude: hostile}
   - id: old_grist
     srd_ref: old_grist
+    name: Old Grist
     location: room3
     attitude: indifferent
     activity: sits at the table counting coins
@@ -171,17 +172,29 @@ entities:
             unless they put their back into the millstone upstairs."
   # M8.6: a person to talk to. What she pays is earned by asking, so it is in
   # no description and the silver is not there until then.
-  - id: wenna
+  - id: young_woman
     srd_ref: commoner
     name: Wenna
+    seen_as: young woman
     location: yard
     attitude: friendly
-    activity: the miller's daughter, waits by the water wheel
+    activity: waits by the water wheel
     checks:
+      - id: hear_her_out
+        goal: find out who the young woman is and what has happened
+        by: talk
+        unasked: true
+        on_success:
+          set_flag: wenna_heard
+          tells_name: true
+          reveals: >
+            "You came! I am Wenna, the miller's daughter. Men broke into our cellar, beat
+            my father and took the ledger." She points at the hatch and holds out a small
+            flask. "It is down there. Take this, it heals."
       - id: ask_to_be_paid
         goal: be paid for the help instead of getting the potion
         by: talk
-        requires: {not_flags: [took_potion]}
+        requires: {flags: [wenna_heard], not_flags: [took_potion]}
         on_success:
           set_flag: pay_offered
           reveals: >
@@ -196,7 +209,7 @@ items:
     location: yard
     effect: {heal: 2d4+2}
     on_take: {set_flag: took_potion}
-    requires: {not_flags: [took_pay]}
+    requires: {flags: [wenna_heard], not_flags: [took_pay]}
   - id: wennas_pay
     name: Wenna's Silver
     description: Five silver pieces on the rim of the water wheel.

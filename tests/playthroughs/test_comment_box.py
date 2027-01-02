@@ -8,14 +8,15 @@ import pytest
 from fasthtml.common import to_xml
 
 from solo_dm.composition_root import PROJECT_ROOT, SOLO_ACTOR, build_session
+from solo_dm.core.turn.player_view import place_in_prose, quick_actions
 from solo_dm.infrastructure.adventures.yaml_adventure_source import YamlAdventureSource
 from solo_dm.infrastructure.dice.seeded_dice import SeededDice
 from solo_dm.infrastructure.llm.fake_llm import FakeLLM
 from solo_dm.infrastructure.web.app import (
+    BUILT_IN,
     character_sheet,
     inventory_view,
-    quick_actions,
-    room_view,
+    status_line,
     turn_entry,
 )
 
@@ -25,7 +26,7 @@ GAMES, TURNS = 4, 25
 
 
 def _plain(*parts) -> str:
-    return " ".join(html.unescape(" ".join(to_xml(p) for p in parts)).split())
+    return " ".join(html.unescape(" ".join(to_xml(p) for p in parts)).split()).lower()
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
@@ -37,14 +38,15 @@ def test_every_text_on_offer_was_on_a_screen(scenario):
         seen = ""
         for _ in range(TURNS):
             scene = session.scene()
-            seen += _plain(room_view(scene), inventory_view(scene),
+            seen += _plain(status_line(scene), place_in_prose(scene), inventory_view(scene),
                            *map(character_sheet, session.state.party.values()))
             for text in session.shown_texts():
-                assert " ".join(text.text.split()) in seen, (text.source, text.told_as)
+                assert " ".join(text.text.split()).lower() in seen, (text.source, text.told_as)
                 offered += 1
             if session.state.outcome != "playing":
                 break
-            lines = quick_actions(scene)
+            lines = [*quick_actions(scene), *BUILT_IN[:2]]
+            lines += [f"greet {c.name}" for c in scene.creatures]
             lines += [f"talk {c.goal}" for c in scene.challenges]
             lines += [f"examine {c.goal}" for c in scene.challenges]
             turn = session.play_turn(SOLO_ACTOR, chance.choice(lines))

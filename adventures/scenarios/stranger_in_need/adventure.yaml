@@ -1,0 +1,51 @@
+# A stranger (Jelle, 2027-01-02): an old man until he says his name. What he wants he
+# tells unasked to whoever speaks to him; only then is his lantern there to take.
+id: stranger_in_need
+title: The Lost Goat
+start_location: crossroads
+win_condition: {flag: goat_found}
+
+locations:
+  - id: crossroads
+    name: Crossroads
+    description: Rain falls on a muddy crossroads. A track climbs north, into the hills.
+    exits: [{id: crossroads_to_hills, to: hills, direction: north}]
+  - id: hills
+    name: Hills
+    description: >
+      Wind combs the grass. A weathered stone stands beside the track, and cut into
+      it is: "Who calls by night is heard by day."
+    exits: [{id: hills_to_crossroads, to: crossroads, direction: south}]
+
+entities:
+  - id: old_man
+    srd_ref: commoner
+    name: Joren
+    seen_as: old man
+    location: crossroads
+    attitude: friendly
+    activity: sits on a milestone with his head in his hands
+    checks:
+      - id: hear_him_out
+        goal: find out who he is and what is wrong
+        by: talk
+        unasked: true
+        on_success:
+          set_flag: joren_heard
+          tells_name: true
+          reveals: >
+            He wipes his eyes. "Joren is the name. My goat ran off into the hills, and
+            my legs are too old. Take my lantern, and bring her back!"
+
+items:
+  - id: lantern
+    name: Joren's Lantern
+    description: A dented tin lantern.
+    location: crossroads
+    requires: {flags: [joren_heard]}
+  - id: goat
+    name: Brown Goat
+    description: A brown goat on a frayed rope.
+    location: hills
+    requires: {flags: [joren_heard]}
+    on_take: {set_flag: goat_found}

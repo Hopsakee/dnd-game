@@ -30,7 +30,8 @@ read those agrees with them.
    list next to it. What a field means is in
    `uv run --project ../dnd-game adventure-ingest schema adventure` (also `map`, `stat-block`).
 4. Look at each of these on purpose:
-   - **Given away.** The player reads every `name`, `description`, `activity`
+   - **Given away.** The player reads every `name` (`seen_as` instead, for a
+     creature that has it: a stranger), `description`, `activity`
      and `senses`, and every item without `requires` or `hidden`, on walking in.
      Does one tell what the book gives only to a hero who asks, searches, looks
      closely or succeeds, or only to the game master? Ids reach the game's models:

@@ -21,6 +21,7 @@ from solo_dm.core.adventure.schema import (
     Lock,
     Requires,
 )
+from solo_dm.core.adventure.telling import texts_at
 from solo_dm.core.state.models import AbilityScores, CreatureStatBlock
 
 
@@ -40,6 +41,7 @@ def verify(folder: Path, srd: Path) -> list[str]:
     problems += missing_stat_blocks(adventure, folder, srd)
     problems += beyond_one_hero(adventure, srd)
     problems += difficulties_told(adventure)
+    problems += names_given_away(adventure)
     try:
         problems += missorted(adventure, load_sorting(folder))
     except ValidationError as invalid:
@@ -146,6 +148,24 @@ def difficulties_told(adventure: Adventure) -> list[str]:
              for owner, text in texts(adventure.model_dump(mode="json"), adventure.id)]
     return [f"'{owner}' tells the player a difficulty: '{match[0]}'"
             for owner, match in found if match]
+
+
+def names_given_away(adventure: Adventure) -> list[str]:
+    """A stranger's name is in nothing the player or the models get before it is told:
+    not in its id, and not in a text that is read aloud where it is."""
+    problems = []
+    for entity in adventure.entities:
+        if not entity.seen_as:
+            continue
+        def plain(text: str) -> str:
+            return re.sub(r"[^a-z0-9]+", " ", text.lower())
+        name = plain(entity.name)
+        if name in plain(entity.id):
+            problems.append(f"the id '{entity.id}' holds the name of a stranger")
+        problems += [f"the {t.part} of '{t.source}' holds the name of the stranger '{entity.id}'"
+                     for t in texts_at(adventure, entity.location)
+                     if t.kind == "read_aloud" and name in plain(t.text)]
+    return problems
 
 
 def missing_stat_blocks(adventure: Adventure, folder: Path, srd: Path) -> list[str]:

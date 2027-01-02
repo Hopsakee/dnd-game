@@ -6,10 +6,10 @@ from collections.abc import Callable
 from rich.console import Console
 
 from solo_dm.core.turn.player_view import (
-    creature_label,
-    exit_label,
     expand_shortcut,
     known_map,
+    place_in_prose,
+    quick_actions,
 )
 from solo_dm.core.turn.session import GameSession
 from solo_dm.infrastructure.llm.cost_log import LLMUnavailable
@@ -37,7 +37,7 @@ class TerminalGame:
 
     def run(self, read_line: Callable[[], str]) -> str:
         self.console.print(f"[bold]{self.session.adventure.title}[/bold]")
-        self.console.print(self._look())
+        self.console.print(self._start())
         while self.session.state.outcome == "playing":
             try:
                 line = read_line().strip()
@@ -84,10 +84,8 @@ class TerminalGame:
             self.console.print(turn.narration)
             for text in self.session.earned_in(turn):  # word for word, from the adventure
                 self.console.print(text.strip())
-            # Entering a room shows it, from state rather than from the model, so
-            # the exits and items are always right whichever model narrates.
             if self.session.state.party_location != location_before:
-                self.console.print(self._look())
+                self.console.print(self._can_do())
             # Whose turn it is comes from state too; the narrator keeps mechanics out.
             scene = self.session.scene()
             if scene.in_combat and scene.active_combatant == self.actor_id:
@@ -120,26 +118,20 @@ class TerminalGame:
     def _hit_points(self) -> str:
         return "\n".join(f"{m.name}: {m.hp}/{m.max_hp} HP" for m in self.session.scene().party)
 
+    def _start(self) -> str:
+        if self.session.turns:
+            return self._look()
+        try:
+            return f"{self.session.tell_opening()}\n{self._can_do()}"
+        except LLMUnavailable as unavailable:
+            return f"[red]No answer from the model ({unavailable}).[/red]\n{self._look()}"
+
     def _look(self) -> str:
-        scene = self.session.scene()
-        exits = ", ".join(
-            exit_label(e)
-            for e in scene.exits
-        )
-        lines = [
-            f"[bold]{scene.location_name}[/bold]",
-            scene.description.strip(),
-            f"Exits: {exits}",
-        ]
-        if scene.creatures:
-            lines.append("Here: " + ", ".join(creature_label(c) for c in scene.creatures))
-        if scene.items:
-            lines.append("Items: " + ", ".join(i.name for i in scene.items))
-        if scene.hazards:
-            lines.append("Noticed: " + ", ".join(h.name for h in scene.hazards))
-        if scene.nearby:
-            lines.append("Nearby: " + "; ".join(f"{n.direction}: {n.senses}" for n in scene.nearby))
-        return "\n".join(lines)
+        return f"{place_in_prose(self.session.scene())}\n{self._can_do()}"
+
+    def _can_do(self) -> str:
+        """The web page's buttons, as a line: the story does not list the exits."""
+        return f"[dim]{' · '.join(quick_actions(self.session.scene()).values())}[/dim]"
 
     def _map(self) -> str:
         known = known_map(self.session.state, self.session.adventure)

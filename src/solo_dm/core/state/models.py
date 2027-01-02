@@ -209,11 +209,12 @@ class CreatureStatBlock(FrozenModel):
 def creature_from_stat_block(
     block: CreatureStatBlock, creature_id: str, location: str, attitude: Attitude,
     name: str | None = None, behaviours: tuple[Behaviour, ...] = (),
+    seen_as: str | None = None,
 ) -> CreatureState:
     return CreatureState(
         creature_id=creature_id,
-        name=name or block.name,
-        named=name is not None,
+        name=seen_as or name or block.name,
+        named=name is not None and seen_as is None,
         srd_ref=block.stat_block_id,
         location=location,
         attitude=attitude,
