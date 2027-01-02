@@ -56,6 +56,14 @@ def test_a_sprung_trap_does_not_spring_again():
     assert back_and_forth(adventure, after, []).party["hero"].hp == 9  # no dice needed
 
 
+def test_a_trap_that_went_off_cannot_be_found_any_more():
+    """Found by playing at random: the search then told of a thing without a name."""
+    adventure = with_hazard(hidden={"dc": 15})  # passive Perception 13 misses it
+    _, after = enter_den(adventure, [13])
+    search = resolve_intent(after, adventure, "hero", Intent(action="search"), FixedDice([20]))
+    assert "hidden_found" not in [e.type for e in search.events]
+
+
 def test_a_successful_save_takes_no_damage():
     types, after = enter_den(with_hazard(), [13])  # 13 + 2 = 15
     assert types[-2:] == ["hazard_sprung", "saving_throw_rolled"]

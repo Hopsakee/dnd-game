@@ -80,6 +80,24 @@ difficulty the book gave each of them. See how your Fighter would do, without na
 uv run --project ../dnd-game python ../dnd-game/evals/fights.py ingest/the_goblin_cave
 ```
 
+### When a text was in the wrong category
+
+Did the game tell you at once what you should have earned, or the other way round?
+Open **Comment** under the input on the game's web page, pick the text, and pick where
+it belongs: told right away, earned first or never told. Later, give all your comments on
+the book to the converter (the game runs in Docker on the Mac mini; without Docker
+it is `uv run solo-dm comments ...`):
+
+```bash
+cd ~/src/dnd-adventures
+(cd ../dnd-game && docker compose exec -T solo-dm solo-dm comments --adventure the_goblin_cave) \
+  > ingest/the_goblin_cave/comments.yaml
+```
+
+and run the same command as for a conversion with the task "Work through
+ingest/the_goblin_cave/comments.yaml. The book is in $BOOK." Each comment becomes a
+fact in `sorting.yaml`, so `verify` fails if a later version gets it wrong again.
+
 ## What it leaves in `ingest/<book_id>/`
 
 All of it holds the book's secrets: do not open it before you have played.

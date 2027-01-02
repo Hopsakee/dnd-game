@@ -188,3 +188,17 @@ points, which you check and decide yourself.
   book says otherwise, assemble and verify. Put the rule that would have prevented
   it under `lessons`. Jelle has played past it, but not past the rest: say what
   you did without naming anything he did not mention himself.
+- **"Work through <folder>/comments.yaml":** Jelle's spoiler-free comments: each a
+  `text` he read, how it was `told_as` and how it `should_be`. His word settles the
+  category, also where you read the book differently. Per comment:
+  1. Look up the passage in the book, and move the text in its stage file:
+     `read_aloud` is a description, activity or senses; `earned` a challenge's
+     `reveals`, or an item that is hidden or has `requires`; `never_told` is in no text.
+     Part of a text may be meant: the `note` says so, or the book's passage does.
+  2. Add a fact to `sorting.yaml` in the same folder (`facts:`, each `{fact, kind, at,
+     words}`; `words` is a regular expression that only a text telling it matches).
+  3. Add `{date, flag, cause, told_as, should_be}` to `play_flags`, `flag` in your
+     words, and the rule that would have prevented it to `lessons`.
+  `told_as: narrated` is the storyteller's slip, not the conversion's: skip 1, unless a
+  stage file told it. Then assemble, verify and check the trace. Your last message
+  counts the comments per `told_as` and `should_be`, and names nothing from the book.

@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import ValidationError
 
 from adventure_ingest.assemble import load_yaml
+from adventure_ingest.sorting import load_sorting, missorted
 from adventure_ingest.stat_blocks import cannot_shoot, find_stat_block
 from solo_dm.core.adventure.map_schema import AdventureMap
 from solo_dm.core.adventure.schema import (
@@ -39,6 +40,11 @@ def verify(folder: Path, srd: Path) -> list[str]:
     problems += missing_stat_blocks(adventure, folder, srd)
     problems += beyond_one_hero(adventure, srd)
     problems += difficulties_told(adventure)
+    try:
+        problems += missorted(adventure, load_sorting(folder))
+    except ValidationError as invalid:
+        problems += [f"sorting.yaml: {e['msg']} at {'.'.join(map(str, e['loc']))}"
+                     for e in invalid.errors()]
     if (folder / "map.yaml").is_file():
         problems += disagreements_with_the_map(adventure, load_map(folder / "map.yaml"))
     return problems

@@ -102,6 +102,11 @@ what can be done here and an input line that takes the same shortcuts and
 commands as the terminal), Character, Inventory and Map (the discovered rooms,
 yours highlighted). Cost shows the model spend.
 
+Did the game tell you something at once that you should have earned, or the other
+way round? **Comment**, under the input, takes the text and where it belongs.
+`uv run solo-dm comments` prints them for the converter
+(`plugins/adventure-converter/README.md`).
+
 It listens on 127.0.0.1 only. Tailscale is the only gate: the app has no login.
 
 To play from the phone, run it in Docker (`Dockerfile`, `compose.yaml`) next to

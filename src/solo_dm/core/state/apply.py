@@ -131,7 +131,10 @@ def apply_event(state: GameState, event: Event) -> GameState:
             kept = tuple(i for i in state.party[actor_id].inventory if i != item_id)
             return _update_combatant(state, actor_id, inventory=kept)
         case HazardSprung(hazard_id=hazard_id):
-            return state.model_copy(update={"sprung_hazards": (*state.sprung_hazards, hazard_id)})
+            return state.model_copy(update={
+                "sprung_hazards": (*state.sprung_hazards, hazard_id),
+                # Everyone knows where it is now: nothing left for a search to find.
+                "hidden_unfound": tuple(i for i in state.hidden_unfound if i != hazard_id)})
         case ChallengeFailed(challenge_id=challenge_id):
             failed = (*state.failed_challenges, challenge_id)
             return state.model_copy(update={"failed_challenges": failed})

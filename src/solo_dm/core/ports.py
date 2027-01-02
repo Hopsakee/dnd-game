@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 if TYPE_CHECKING:
     from solo_dm.core.adventure.schema import Adventure
     from solo_dm.core.state.models import GameState
+    from solo_dm.core.turn.comments import TextComment
     from solo_dm.core.turn.outcome import TurnOutcome
     from solo_dm.core.turn.scene import NarratorScene, SceneContext
     from solo_dm.core.turn.session import StoredCampaign, TurnRecord
@@ -86,6 +87,10 @@ class CampaignStorePort(ABC):
     @abstractmethod
     def flag_turn(self, campaign_id: int, turn_number: int, note: str) -> None:
         """Attach the player's flag note to a turn in play."""
+
+    @abstractmethod
+    def add_comment(self, campaign_id: int, comment: "TextComment") -> None:
+        """Keep a spoiler-free comment. A rewind leaves it: it is about the book."""
 
     @abstractmethod
     def load(self, campaign_id: int) -> "StoredCampaign":

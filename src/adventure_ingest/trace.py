@@ -19,6 +19,7 @@ from pydantic import Field, ValidationError
 from adventure_ingest.assemble import dump_yaml, load_yaml
 from adventure_ingest.check import schema_problems
 from solo_dm.core.adventure.schema import AdventureModel
+from solo_dm.core.adventure.telling import Kind, ToldAs
 
 REPO = Path(__file__).resolve().parents[2]
 PLUGIN = "plugins/adventure-converter"
@@ -51,6 +52,9 @@ class PlayFlag(AdventureModel):
     date: date
     flag: str
     cause: str | None = None  # the id of the call or finding behind it, or None
+    # A spoiler-free comment: how the text was told, and how it should be.
+    told_as: ToldAs | None = None
+    should_be: Kind | None = None
 
 
 class Trace(AdventureModel):

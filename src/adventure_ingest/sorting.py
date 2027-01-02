@@ -4,12 +4,12 @@ and the words that give each one away; this looks where those words ended up."""
 
 import re
 from pathlib import Path
-from typing import Literal
+
+from pydantic import field_validator
 
 from adventure_ingest.assemble import load_yaml
 from solo_dm.core.adventure.schema import Adventure, AdventureModel
-
-Kind = Literal["read_aloud", "earned", "never_told"]
+from solo_dm.core.adventure.telling import Kind, texts_at
 
 
 class BookFact(AdventureModel):
@@ -17,6 +17,15 @@ class BookFact(AdventureModel):
     kind: Kind
     at: str  # the place where it is told
     words: str  # a regular expression, any case, that only a text telling it matches
+
+    @field_validator("words")
+    @classmethod
+    def _is_an_expression(cls, words: str) -> str:
+        try:
+            re.compile(words)
+        except re.error as bad:
+            raise ValueError(f"no regular expression: {bad.msg}") from bad
+        return words
 
 
 class Sorting(AdventureModel):
@@ -30,31 +39,22 @@ def load_sorting(gold: Path) -> tuple[BookFact, ...]:
     return Sorting.model_validate(load_yaml(path)).facts
 
 
-def texts_by_kind(adventure: Adventure, place: str) -> dict[Kind, list[str]]:
-    """Every text of a place the player can come to read: at once, or earned.
-    What is in neither is not told."""
-    texts: dict[Kind, list[str]] = {"read_aloud": [], "earned": []}
-    here = {e.id for e in adventure.entities if e.location == place}
-    for loc in adventure.locations:
-        if loc.id == place:
-            texts["read_aloud"] += [loc.name, loc.description, loc.senses or ""]
-            texts["earned"] += [c.on_success.reveals or "" for c in loc.checks]
-            texts["earned"] += [h.name for h in loc.hazards]
-    for creature in adventure.entities:
-        if creature.id in here:
-            texts["read_aloud"] += [creature.name or "", creature.activity or ""]
-            texts["earned"] += [c.on_success.reveals or "" for c in creature.checks]
-    for item in adventure.items:
-        if item.location == place or item.carried_by in here:
-            later = item.hidden or item.carried_by or not item.requires.holds((), ())
-            texts["earned" if later else "read_aloud"] += [item.name, item.description]
-    return texts
-
-
 def where_told(adventure: Adventure, fact: BookFact) -> Kind:
     """The worst place counts: told at once beats earned."""
-    texts = texts_by_kind(adventure, fact.at)
-    for kind in ("read_aloud", "earned"):
-        if any(re.search(fact.words, text, re.IGNORECASE) for text in texts[kind]):
-            return kind
-    return "never_told"
+    told = {t.kind for t in texts_at(adventure, fact.at)
+            if re.search(fact.words, t.text, re.IGNORECASE)}
+    return next((kind for kind in ("read_aloud", "earned") if kind in told), "never_told")
+
+
+def missorted(adventure: Adventure, facts: tuple[BookFact, ...]) -> list[str]:
+    """What the folder's own sorting.yaml says and the adventure does not follow.
+    Names the fact by its number: the words are the book's."""
+    places = {loc.id for loc in adventure.locations}
+    problems = []
+    for n, fact in enumerate(facts, 1):
+        if fact.at not in places:
+            problems.append(f"sorting.yaml: fact {n} is at '{fact.at}', which is no place")
+        elif (told := where_told(adventure, fact)) != fact.kind:
+            problems.append(f"sorting.yaml: fact {n} at '{fact.at}' is {told}, "
+                            f"and should be {fact.kind}")
+    return problems

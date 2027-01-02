@@ -91,3 +91,7 @@ What play tests, trial conversions and extraction showed. The decisions that cam
 - Not covered live: a surrender, and two or more monsters that each do something else in one turn.
 
 **Found while building.** A hero who attacked a bystander and won initiative struck twice, because the first blow did not count as a turn. The fights eval had the same advantage in it, and skipped ambushes: for an ambush it said 94% won where the game gives 76%.
+
+**Comment box (2027-01-02, Jelle's comment on PR #34).** In games played at random on all 18 scenarios, every text the box offers was on a screen before (`tests/playthroughs/test_comment_box.py`). The first version offered an item's description while only its name was showing. The same test found an older bug: a trap that had gone off could still be found by a search, and the fallback storyteller crashed on it.
+- Known limit: what someone is doing (their `activity`) can no longer be commented on once they fight or are dead.
+- Not tested: the converter working through real comments.

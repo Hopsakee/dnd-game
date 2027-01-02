@@ -8,6 +8,7 @@ serves any .yaml/.txt/... file under the working directory, `..` included
 StaticFiles, which refuses paths that leave it. htmx and fasthtml.js are
 vendored there, so the pages load nothing from a CDN."""
 
+import hashlib
 import json
 import secrets
 import threading
@@ -31,6 +32,7 @@ from fasthtml.common import (
     Main,
     Meta,
     Nav,
+    Optgroup,
     Option,
     P,
     Pre,
@@ -50,6 +52,7 @@ from starlette.responses import FileResponse, RedirectResponse, Response
 from starlette.staticfiles import StaticFiles
 
 from solo_dm.core.ports import CampaignSummary
+from solo_dm.core.turn.comments import ShownText
 from solo_dm.core.turn.player_view import (
     creature_label,
     exit_label,
@@ -66,9 +69,18 @@ from solo_dm.infrastructure.web.map_svg import map_svg, player_map_svg
 HELP = (
     "Type what you do, or tap a button. Shortcuts: a = attack, n/s/e/w = go north, "
     "south, east, west. Commands: look, inv, hp, map, help, flag <note> (marks the last "
-    "turn as wrong). The game is saved after every turn."
+    "turn as wrong). Comment, under the input, also takes a text that is in the "
+    "wrong category. The game is saved after every turn."
 )
 
+
+# The kinds of comment: a wrong turn (the flag), or the category a text belongs in.
+WRONG = "wrong"
+CATEGORIES = {"read_aloud": "should be told right away",
+              "earned": "should be earned first",
+              "never_told": "should never be told"}
+TOLD_AS = {"narrated": "The storyteller, last turn", "read_aloud": "Told right away",
+           "earned": "Earned or found"}
 
 SCROLL_DOWN = "window.scrollTo(0, document.body.scrollHeight)"
 
@@ -179,6 +191,18 @@ def create_web_app(services: WebServices) -> FastHTML:
                 room_panel(session.scene(), oob=True),
                 play_controls(campaign_id, session, services.actor_id, oob=True))
 
+    @app.post("/comment/{campaign_id}")
+    def comment(campaign_id: int, kind: str, request: Request, text: str = "", note: str = ""):
+        with lock_for(campaign_id):
+            session = session_or_404(campaign_id)
+            if session is None:
+                return not_found(campaign_id)
+            answer = take_comment(session, kind, text, note.strip())
+        if "HX-Request" not in request.headers:
+            return RedirectResponse(f"/play/{campaign_id}", status_code=303)
+        return (info("comment", P(answer)),
+                play_controls(campaign_id, session, services.actor_id, oob=True))
+
     @app.get("/character/{campaign_id}")
     def character(campaign_id: int):
         session = session_or_404(campaign_id)
@@ -251,10 +275,7 @@ def handle_line(session: GameSession, services: WebServices, line: str) -> list:
         "cost": lambda: Pre(services.cost_report()),
     }
     if command == "flag":
-        if not session.turns:
-            return [info(line, P("There is no turn to flag yet."))]
-        session.flag_last_turn(rest)
-        return [info(line, P("Flagged the last turn."))]
+        return [info(line, P(flag_turn(session, rest)))]
     if command in builtin and not rest:
         return [info(line, builtin[command]())]
     location_before = session.state.party_location
@@ -272,6 +293,56 @@ def handle_line(session: GameSession, services: WebServices, line: str) -> list:
     if session.state.outcome != "playing":
         entries.append(P(outcome_text(session.state.outcome), cls="outcome"))
     return entries
+
+
+def flag_turn(session: GameSession, note: str) -> str:
+    if not session.turns:
+        return "There is no turn to flag yet."
+    session.flag_last_turn(note)
+    return "Flagged the last turn."
+
+
+def text_key(text: ShownText) -> str:
+    """Names a text in the page without its id, which can give something away."""
+    return hashlib.sha256(f"{text.source}\n{text.text}".encode()).hexdigest()[:12]
+
+
+def take_comment(session: GameSession, kind: str, key: str, note: str) -> str:
+    """Keeps a comment from the box under the input; the answer to show."""
+    if kind == WRONG:
+        return flag_turn(session, note)
+    if kind not in CATEGORIES:
+        return "Choose what the comment is."
+    text = next((t for t in session.shown_texts() if text_key(t) == key), None)
+    if text is None:
+        return "Choose the text again: it is not on your screen any more."
+    if text.told_as == kind:
+        return f"Nothing to note: that is how it was told ({TOLD_AS[kind].lower()})."
+    session.comment_on(text, kind, note)
+    return f"Noted: this text {CATEGORIES[kind]}."
+
+
+def comment_box(campaign_id: int, session: GameSession, target: dict):
+    """Two kinds of comment: something went wrong, or a text is in the wrong
+    category (spoiler-free, Jelle 2027-01-02). Folded away under the input."""
+    groups: dict[str, list] = {}
+    for t in session.shown_texts():
+        label = " ".join(t.text.split())
+        label = label if len(label) <= 70 else label[:69] + "…"
+        groups.setdefault(TOLD_AS[t.told_as], []).append(Option(label, value=text_key(t)))
+    form = Form(
+        Select(Option("Something went wrong in the last turn", value=WRONG),
+               Optgroup(*[Option(f"This text {name}", value=kind)
+                          for kind, name in CATEGORIES.items()], label="Spoiler-free comment"),
+               name="kind", aria_label="What kind of comment?"),
+        Select(*[Optgroup(*options, label=label) for label, options in groups.items()],
+               name="text", aria_label="Which text?"),
+        Input(name="note", placeholder="A note, if you like", autocomplete="off",
+              aria_label="Note"),
+        Button("Save comment"),
+        method="post", action=f"/comment/{campaign_id}", cls="comment",
+        **{**target, "hx_post": f"/comment/{campaign_id}"})
+    return Details(Summary("Comment"), form, cls="comment-box")
 
 
 def map_panel(session: GameSession, services: WebServices, campaign_id: int | None):
@@ -343,11 +414,12 @@ def quick_actions(scene: SceneContext) -> list[str]:
 
 def play_controls(campaign_id: int, session: GameSession, actor_id: str, oob: bool = False):
     extra = {"hx_swap_oob": "true"} if oob else {}
+    target = {"hx_post": f"/play/{campaign_id}", "hx_target": "#log", "hx_swap": "beforeend"}
     if session.state.outcome != "playing":
         return Div(P(outcome_text(session.state.outcome), cls="outcome"),
-                   A("Back to campaigns", href="/campaigns"), id="controls", **extra)
+                   A("Back to campaigns", href="/campaigns"),
+                   comment_box(campaign_id, session, target), id="controls", **extra)
     scene = session.scene()
-    target = {"hx_post": f"/play/{campaign_id}", "hx_target": "#log", "hx_swap": "beforeend"}
     buttons = [Button(a, type="button", hx_vals=_vals(a), cls="quick", **target)
                for a in quick_actions(scene)]
     form = Form(
@@ -358,8 +430,8 @@ def play_controls(campaign_id: int, session: GameSession, actor_id: str, oob: bo
         **target, **{"hx-on::after-request": "if (event.detail.successful) this.reset()"},
     )
     return Div(*combat_bar(scene, actor_id), Div(*buttons, cls="quick-row"), form,
-               id="controls", cls="controls",
-               hx_disabled_elt="#controls button, #controls input", **extra)
+               comment_box(campaign_id, session, target), id="controls", cls="controls",
+               hx_disabled_elt="#controls button, #controls input, #controls select", **extra)
 
 
 def combat_bar(scene: SceneContext, actor_id: str) -> list:

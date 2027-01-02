@@ -13,6 +13,7 @@ from solo_dm.core.adventure.schema import Adventure
 from solo_dm.core.ports import CampaignStorePort, CampaignSummary
 from solo_dm.core.state.events import event_from_stored
 from solo_dm.core.state.models import GameState
+from solo_dm.core.turn.comments import TextComment
 from solo_dm.core.turn.intent import Intent
 from solo_dm.core.turn.session import StoredCampaign, TurnRecord
 
@@ -58,6 +59,18 @@ create table if not exists events (
 create table if not exists snapshots (
     turn_id integer primary key references turns,
     state text not null
+);
+create table if not exists comments (
+    comment_id integer primary key,
+    campaign_id integer not null references campaigns,
+    created_at text not null,
+    turn_number integer not null,
+    told_as text not null,
+    should_be text not null,
+    at text not null,                 -- the place where it is told
+    source text not null,             -- id of the place, creature, item or challenge
+    text text not null,
+    note text not null
 );
 """
 
@@ -120,6 +133,18 @@ class SQLiteCampaignStore(CampaignStorePort):
                 " and superseded_at is null",
                 (note, campaign_id, turn_number),
             )
+
+    def add_comment(self, campaign_id: int, comment: TextComment) -> None:
+        with self._db.atomic():
+            self._db.table("comments").insert({
+                "campaign_id": campaign_id, "created_at": _now(), **comment.model_dump()})
+
+    def comments(self, adventure_id: str | None = None) -> list[dict]:
+        """Every spoiler-free comment, oldest first, with its adventure."""
+        return list(self._db.query(
+            "select adventure_id, comments.* from comments join campaigns using (campaign_id)"
+            " where :adventure is null or adventure_id = :adventure order by comment_id",
+            {"adventure": adventure_id}))
 
     def load(self, campaign_id: int) -> StoredCampaign:
         campaign = self._campaign_row(campaign_id)

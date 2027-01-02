@@ -20,9 +20,10 @@ from pydantic_evals import Case, Dataset
 from pydantic_evals.evaluators import EqualsExpected, Evaluator, EvaluatorContext
 
 from adventure_ingest.assemble import load_yaml
-from adventure_ingest.sorting import BookFact, Kind, load_sorting, where_told
+from adventure_ingest.sorting import BookFact, load_sorting, where_told
 from solo_dm.core.adventure.map_schema import AdventureMap
 from solo_dm.core.adventure.schema import Adventure, ItemPlacement, Lock
+from solo_dm.core.adventure.telling import Kind
 from solo_dm.core.state.models import CreatureStatBlock
 
 

@@ -444,6 +444,7 @@ Decided by Jelle 2026-12-31. In the play test of the gold Azzinax the village te
 **Converter, test book and gold.**
 - The converter sorts each piece of book text into the three kinds. Boxed read-aloud text, where the book has it, is the first kind. Text for the game master with a condition ("if asked", "if pressed", "on a success") is earned. Lore holds only what anyone may know. When it cannot tell, it treats the text as earned and records the call in the trace.
 - `verify` rejects a DC in player-visible text.
+- **Spoiler-free comments (Jelle, 2027-01-02, PR #34).** While playing he says which category a text should have. Under the input on the web page, Comment offers the texts he has read: what is told here, what he earned, the last narration. He picks one and where it belongs. The campaign database keeps it, `solo-dm comments` prints it as YAML, and the converter turns each into a fact in the book's `sorting.yaml`, which `verify` holds every later version of the conversion to.
 - The sorting is checked without Jelle reading it (8.4, spoiler-free conversion). His point: a book's layout already separates what the game master tells from what he keeps.
 - The Miller's Cellar gets an example of earned text and of a person to talk to. The gold Azzinax (a dnd-adventures PR) follows the rule, without the DC 5 for asking about payment.
 

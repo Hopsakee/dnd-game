@@ -6,6 +6,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+import yaml
 from rich.console import Console
 
 from solo_dm.core.adventure.initial_state import initial_state
@@ -152,6 +153,9 @@ def main(argv: list[str] | None = None, root: Path = PROJECT_ROOT) -> int:
     turns.add_argument("campaign", type=int)
     turns.add_argument("--fallback", action="store_true", help="only ability-check fallbacks")
     turns.add_argument("--rejected", action="store_true", help="only rejected intents")
+    comments = commands.add_parser(
+        "comments", help="your spoiler-free comments, as YAML for the converter")
+    comments.add_argument("--adventure", help="only those on this adventure")
     commands.add_parser("cost", help="print model spend per day and per campaign")
     web = commands.add_parser("web", help="serve the web app (FastHTML + htmx)")
     web.add_argument("--host", default="127.0.0.1",
@@ -169,7 +173,7 @@ def main(argv: list[str] | None = None, root: Path = PROJECT_ROOT) -> int:
         return 0
     try:
         return {"play": _play, "campaigns": _campaigns, "rewind": _rewind,
-                "turns": _turns}[args.command](args, root)
+                "turns": _turns, "comments": _comments}[args.command](args, root)
     except (UnknownAdventure, UnknownCampaign) as unknown:
         print(unknown, file=sys.stderr)
         return 2
@@ -231,6 +235,14 @@ def _turns(args, root: Path) -> int:
               + (f"  [{'; '.join(marks)}]" if marks else ""))
     if not log:
         print("No turns.")
+    return 0
+
+
+def _comments(args, root: Path) -> int:
+    found = campaign_store(root).comments(args.adventure)
+    # Plain data, quoted as YAML needs it; the converter's agent reads it.
+    print(yaml.safe_dump({"comments": found}, sort_keys=False, allow_unicode=True, width=90),
+          end="")
     return 0
 
 

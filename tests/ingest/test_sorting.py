@@ -1,9 +1,11 @@
 """eval, the second half: is each fact of the book read aloud, earned or never
 told, as the gold's sorting.yaml has it (BUILD_PLAN 8.3)?"""
 
+from adventure_ingest.assemble import load_yaml
 from adventure_ingest.evaluate import evaluate_sorting
+from adventure_ingest.verify import verify
 
-from .conftest import AZZINAX, GOLD, needs_azzinax
+from .conftest import AZZINAX, GOLD, SRD, needs_azzinax
 
 
 def _wrong(conversion, gold=GOLD):
@@ -49,3 +51,36 @@ def test_what_everyone_sees_held_back_is_found(gold):
 def test_a_gold_without_a_list_is_not_scored(gold):
     (gold.path / "sorting.yaml").unlink()
     assert evaluate_sorting(GOLD, gold.path) == []
+
+
+def test_verify_holds_a_conversion_to_its_own_list(gold):
+    """What a spoiler-free comment became: it fails until the text is moved, and
+    never prints the text itself."""
+    assert verify(gold.path, SRD) == []
+
+    def add(sorting):
+        sorting["facts"] += [
+            {"fact": "x", "kind": "earned", "at": "yard", "words": "hatch|trapdoor"},
+            {"fact": "y", "kind": "never_told", "at": "attic", "words": "z"}]
+    gold.edit("sorting.yaml", add)
+    assert verify(gold.path, SRD) == [
+        "sorting.yaml: fact 13 at 'yard' is read_aloud, and should be earned",
+        "sorting.yaml: fact 14 is at 'attic', which is no place"]
+
+
+def test_verify_says_which_expression_is_broken(gold):
+    gold.edit("sorting.yaml", lambda s: s["facts"][0].update(words="what (now"))
+    [problem] = verify(gold.path, SRD)
+    assert problem.startswith("sorting.yaml:") and problem.endswith("at facts.0.words")
+    assert "what (now" not in problem
+
+
+def test_a_conversion_that_lacks_a_place_is_scored_not_stopped(gold):
+    """An imperfect conversion may miss a room the gold has facts about."""
+    from adventure_ingest.sorting import load_sorting, where_told
+    from solo_dm.core.adventure.schema import Adventure
+
+    adventure = Adventure.model_validate(load_yaml(gold.path / "adventure.yaml"))
+    yard = load_sorting(GOLD)[0]
+    assert where_told(adventure, yard) == "read_aloud"
+    assert where_told(adventure, yard.model_copy(update={"at": "no_such_room"})) == "never_told"
