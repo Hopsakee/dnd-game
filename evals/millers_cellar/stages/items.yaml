@@ -13,6 +13,7 @@ items:
   on_take:
     set_flag: took_potion
   requires:
+    flags: [wenna_heard]  # she offers it once he has spoken to her
     not_flags: [took_pay]
 - id: wennas_pay
   name: Wenna's Silver

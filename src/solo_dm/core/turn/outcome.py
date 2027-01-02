@@ -3,7 +3,7 @@ of fields (plan 8.3). The intent and the events name things the player may not
 have earned yet (a goal, a challenge id, a flag, a DC, the interpreter's own
 words), so nothing reaches the narrator unless it is listed here."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -50,6 +50,7 @@ TOLD: dict[str, tuple[str, ...] | None] = {
     "condition_gained": ("target_id", "condition", "source"),
     "challenge_failed": None,
     "unforeseen_tried": None,
+    "creature_named": None,  # the earned text says it
     "quest_flag_set": (),  # that the attempt succeeded, never the flag's name
     "attitude_changed": ("target_id", "attitude"),
     "adventure_won": (),
@@ -72,20 +73,28 @@ class TurnOutcome(BaseModel):
     item_id: str | None = None
     events: list[ToldEvent] = []
     blocked: str | None = None
+    # The party came here this turn, or the story starts here: the narration is all
+    # the player reads about the place (Jelle, 2027-01-02).
+    arrived: bool = False
     # The player's own words, so a question in them gets answered; they never
     # change what happened (play-test flag 5, 2026-11-13).
     player_input: str = ""
 
+    @property
+    def is_opening(self) -> bool:
+        return self.arrived and not self.events
 
-def tell(actor_id: str, intent: Intent, events: Iterable[Event], scene: SceneContext,
+
+def tell(actor_id: str, intent: Intent, events: Sequence[Event], scene: SceneContext,
          adventure: Adventure, blocked: str | None = None,
-         player_input: str = "") -> TurnOutcome:
+         player_input: str = "", opening: bool = False) -> TurnOutcome:
     """The outcome for the narrator. `scene` is the one the intent was read in."""
     return TurnOutcome(
         actor_id=actor_id, action=intent.action,
         target_id=scene.without_goal(intent.target_id), item_id=intent.item_id,
         events=[t for e in events if (t := told(e, adventure)) is not None],
         blocked=blocked, player_input=player_input,
+        arrived=opening or any(e.type == "moved_to" for e in events),
     )
 
 

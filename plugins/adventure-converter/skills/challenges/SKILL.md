@@ -47,9 +47,15 @@ success", "a hero who looks closely") is a text the hero earns:
 - One challenge per thing to learn. Three things a person knows are three
   challenges, so asking about one does not give the others.
 - Someone who answers only once something happened: `requires`.
+- **Told by themselves:** a person in need, a boaster, a guard with a warning. `by: talk`
+  and `unasked: true`: whoever speaks to them gets this text first, whatever he says.
+  `tells_name: true` when they say who they are in it (creatures with `seen_as`), and
+  then the text holds the name. Hints, offers and directions the book lets them give
+  freely belong in it too. Everything else they can be asked, and what they hand over,
+  has `requires: {flags: [it]}`, so that it cannot come first.
 
-Examples in the test book's `stages/challenges.yaml`: `ask_to_be_paid` (a
-person), `ask_about_bolts` (a monster), `study_millstone` (a thing).
+Examples in the test book's `stages/challenges.yaml`: `hear_her_out` (unasked),
+`ask_to_be_paid` (a person), `ask_about_bolts` (a monster), `study_millstone` (a thing).
 
 ## Not a challenge
 

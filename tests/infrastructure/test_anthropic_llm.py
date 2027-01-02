@@ -13,7 +13,7 @@ from solo_dm.core.turn.intent import Intent
 from solo_dm.core.turn.outcome import tell
 from solo_dm.core.turn.scene import SceneContext
 from solo_dm.infrastructure.llm.anthropic_llm import AnthropicLLM
-from solo_dm.infrastructure.llm.cost_log import CostLog, DailyCapReached
+from solo_dm.infrastructure.llm.cost_log import CostLog, DailyCapReached, LLMUnavailable
 from solo_dm.infrastructure.settings import load_settings
 from tests.core.adventure_fixture import tiny_adventure
 
@@ -200,3 +200,35 @@ def test_json_after_an_explanation_is_accepted(tmp_path):
 
     llm, _, _ = _llm(tmp_path, [reply + ' Not {"target_id": "door"}.'])
     assert llm.interpret("stow the ring", SCENE) == {"action": "look", "approach": "stow"}
+
+
+def test_a_refused_key_is_said_in_plain_words(tmp_path):
+    """Jelle, 2027-01-02: the page showed the raw error of a 401."""
+    class Refused(Exception):
+        status_code = 401
+
+    llm, messages, _ = _llm(tmp_path, [])
+
+    def create(**_):
+        raise Refused("Error code: 401 - {'type': 'error'}")
+    messages.create = create
+    with pytest.raises(LLMUnavailable, match="refused the API key. Check ANTHROPIC_API_KEY"):
+        llm.interpret("look", SCENE)
+
+
+@pytest.mark.parametrize(("reply", "story"), [
+    ("The goblin grins.\n\n<narration></narration>", "The goblin grins."),
+    ("<narration>The goblin grins.</narration>\n<narration> </narration>", "The goblin grins."),
+    ("<narration></narration>", "(narrator unavailable: the reply was empty)"),
+])
+def test_an_empty_pair_of_tags_does_not_lose_the_story(tmp_path, reply, story):
+    llm, _, _ = _llm(tmp_path, [reply])
+    told = llm.narrate(outcome_of(Intent(action="look"), []), NARRATOR_SCENE)
+    assert told.startswith(story) and "<" not in told
+
+
+def test_an_opening_that_fails_is_not_replaced_by_plain_words(tmp_path):
+    llm, _, _ = _llm(tmp_path, ["<narration></narration>"])
+    outcome = tell("hero", Intent(action="look"), [], SCENE, tiny_adventure(), opening=True)
+    with pytest.raises(LLMUnavailable, match="empty"):
+        llm.narrate(outcome, NARRATOR_SCENE)

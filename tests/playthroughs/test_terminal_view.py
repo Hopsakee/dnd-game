@@ -5,9 +5,10 @@ from tests.playthroughs.test_playthroughs import play
 
 def test_entering_a_room_shows_it_without_look():
     _, _, _, text = play("core_five_rooms", ["go north"])
-    after_move = text.split("You enter the Pillared Hall.", 1)[1]
-    assert "Four cracked pillars hold up a low ceiling." in after_move
-    assert "Exits:" in after_move
+    after_move = " ".join(text.split("You enter the Pillared Hall.", 1)[1].split())
+    assert after_move.count("Four cracked pillars hold up a low ceiling.") == 1
+    assert "go south (Mossy Entrance) · go east" in after_move
+    assert "Exits:" not in after_move
 
 
 def test_a_turn_without_moving_does_not_repeat_the_room():
@@ -92,8 +93,8 @@ def test_inventory_and_i_are_the_inv_command_and_show_what_is_worn_and_wielded()
 
 def test_the_room_view_names_what_can_be_sensed_from_next_door():
     _, _, _, text = play("core_five_rooms", ["go north"])
-    after_move = text.split("You enter the Pillared Hall.", 1)[1]
-    assert "Nearby: east: woodsmoke" in after_move
+    after_move = " ".join(text.split("You enter the Pillared Hall.", 1)[1].split())
+    assert "From the way east you notice woodsmoke" in after_move
 
 
 def test_short_commands_expand_before_the_model_sees_them():

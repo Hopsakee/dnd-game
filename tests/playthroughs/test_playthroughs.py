@@ -76,7 +76,7 @@ def test_builtin_commands_answer_without_a_model_turn():
     assert game.session.turns[0].flag_note == "too vague"
     assert "pack: Coins (18 gp)" in text and "Fighter: 12/12 HP" in text
     assert "* Pillared Hall: south -> Mossy Entrance" in text
-    assert "east (unexplored)" in text and "north (door, unexplored," in text
+    assert "go south (Mossy Entrance) · go east" in text and "go north (locked)" in text
     assert "This game is not stored as a campaign." in text
 
 

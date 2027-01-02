@@ -25,6 +25,9 @@ PROMPTS = Path(__file__).parent / "prompts"
 NARRATION = re.compile(r"<narration>(.*?)</narration>", re.DOTALL)
 UNUSABLE = {"refusal": "the model declined to answer", "max_tokens": "the reply was cut off"}
 
+KEY_REFUSED = ("Anthropic refused the API key. Check ANTHROPIC_API_KEY in .env.solo_dm, "
+               "then restart the game")
+
 
 def interpreter_prompt() -> str:
     schema = json.dumps(Intent.model_json_schema(), indent=None)
@@ -70,8 +73,13 @@ class AnthropicLLM(LLMPort):
         content = f"<outcome>\n{outcome.model_dump_json(indent=1)}\n</outcome>\n\n"
         content += f"<scene>\n{scene.model_dump_json(indent=1)}\n</scene>"
         try:
-            return _narration(self._call("narrator", content))
+            story = _narration(self._call("narrator", content))
+            if not story:
+                raise LLMUnavailable("the reply was empty")
+            return story
         except LLMUnavailable as unavailable:
+            if outcome.is_opening:
+                raise  # nothing happened that could be lost: try again later
             # The turn is already decided and applied; tell it plainly rather than lose it.
             plain = FakeLLM().narrate(outcome, scene)
             return f"(narrator unavailable: {unavailable}) {plain}"
@@ -89,6 +97,8 @@ class AnthropicLLM(LLMPort):
                 output_config={"effort": settings.effort},
             )
         except Exception as failure:  # the SDK's errors, after its own retries
+            if getattr(failure, "status_code", None) == 401:
+                raise LLMUnavailable(KEY_REFUSED) from failure
             raise LLMUnavailable(str(failure) or type(failure).__name__) from failure
         self.spent_usd += self._cost_log.record(
             role, model, response.usage.input_tokens, response.usage.output_tokens,
@@ -101,9 +111,11 @@ class AnthropicLLM(LLMPort):
 
 def _narration(text: str) -> str:
     """The story inside <narration> tags, without any planning the model wrote
-    before it (Azzinax play test, flag 28); the whole reply if it has no tags."""
-    found = NARRATION.findall(text)
-    return (found[-1] if found else text).strip()
+    before it (Azzinax play test, flag 28). What is outside the tags when there is
+    nothing in them: a model may put the story first and close with an empty pair
+    (4 of 40 replies on Haiku, 2027-01-02)."""
+    found = [story.strip() for story in NARRATION.findall(text) if story.strip()]
+    return found[-1] if found else NARRATION.sub("", text).strip()
 
 
 def _parse_intent(text: str) -> dict[str, Any]:

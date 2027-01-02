@@ -97,3 +97,19 @@ What play tests, trial conversions and extraction showed. The decisions that cam
 - Not tested: the converter working through real comments.
 
 **Cleanup review of the whole PR (2027-01-02).** Two bugs came out of it, both fixed with a test. A creature that had surrendered and was attacked again still counted as defeated, so its guard stood open while it was swinging. And the blow that opens a fight landed on a target that had fled or given up just before it. Fight rates and random games gave the same numbers before and after the cleanup.
+
+## Play test of the gold Azzinax after PR #38 (Jelle, 2027-01-02)
+He got as far as the first screen. Every turn failed: Anthropic refused the key on the Mac mini (401), and the page showed the raw error. What he could read was wrong too:
+
+| What he saw | What changed |
+|---|---|
+| The story is folded away | It is always on the page; the folding panel is gone |
+| The village reads like a data file: name, Exits, Here, Items | The narrator tells the place in prose; exits and items are buttons only |
+| Hye-young's name and her grandson's story before he has met her | She is "an old woman" who sobs; speaking to her gives her plea and her name |
+| A button to take her potion on arrival | The potion is there once she has offered it |
+| The raw 401 error | "Anthropic refused the API key. Check ANTHROPIC_API_KEY in .env.solo_dm" |
+| Test campaigns he cannot remove | A Remove button; flags and comments of a removed campaign are kept |
+
+Live tests: 68 of 68 on Haiku. On Sonnet only the village and the forest were played, as the day's cap was reached; the full Sonnet run is still to do. The cleanup after that run changed nothing the models see: the same random games in every adventure gave 8,859 identical records before and after.
+
+Found while testing on Haiku: the narrator named Spiritus Magehunter, whom nobody had introduced (now left out until spoken to), and 4 of 40 replies had the story before an empty pair of `<narration>` tags, which showed as a blank turn (fixed).

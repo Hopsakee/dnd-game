@@ -68,13 +68,13 @@ nav.tabs a.here {
 }
 
 ul.menu { list-style: none; padding: 0; }
-ul.menu li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+ul.menu li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); display: flow-root; }
 
 .muted { color: var(--muted); }
 .warn { color: #b3261e; }
 .outcome { font-weight: bold; font-size: 1.1rem; }
 
-details#room {
+#room {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -82,7 +82,6 @@ details#room {
   margin: 0.25rem 0 0.75rem;
 }
 
-details#room summary { cursor: pointer; font-weight: bold; }
 .room-name { font-weight: bold; }
 
 #log .entry { margin: 0 0 1rem; }
@@ -96,10 +95,7 @@ details#room summary { cursor: pointer; font-weight: bold; }
 
 /* A text the player earned, word for word from the adventure. */
 #log .earned { border-left: 3px solid var(--accent); padding-left: 0.7rem; }
-#log .room-entry {
-  border-left: 3px solid var(--line);
-  padding-left: 0.6rem;
-}
+ul.menu form.remove { display: inline; float: right; }
 
 .controls {
   position: sticky;

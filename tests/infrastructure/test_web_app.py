@@ -1,5 +1,6 @@
 """The web app (M6): a thin FastHTML adapter over the same session as the terminal."""
 
+import html
 import re
 from html.parser import HTMLParser
 
@@ -280,7 +281,8 @@ def test_a_text_in_the_wrong_category_is_a_comment_for_the_converter(tmp_path, s
     run(game, ["go north", "quit"])
     campaign_id = game.session.campaign_id
     client = web(tmp_path)
-    description = next(t for t in game.session.shown_texts() if "cracked pillars" in t.text)
+    description = next(t for t in game.session.shown_texts()
+                       if t.source == "hall" and "pillars" in t.text)
 
     page = client.get(f"/play/{campaign_id}").text
     assert f'value="{text_key(description)}"' in page and "This text should be earned first" in page
@@ -306,3 +308,84 @@ def test_a_text_in_the_wrong_category_is_a_comment_for_the_converter(tmp_path, s
     assert stored.comments("another_book") == []
     stored.rewind(campaign_id, 0)
     assert len(stored.comments()) == 1  # it is about the book, not about the turn
+
+
+def test_a_new_game_opens_with_the_story_and_no_list(tmp_path):
+    """Jelle's play test, 2027-01-02: the place was a list, folded away."""
+    client = web(tmp_path)
+    page = client.post("/campaigns", data={"adventure": "scenarios/stranger_in_need"},
+                       follow_redirects=True).text
+    told = "An old man sits on a milestone with his head in his hands."
+    assert ('class="dm">Rain falls on a muddy crossroads. A track climbs north, into the hills. '
+            + told) in page
+    assert ">talk to the old man</button>" in page
+    for listed in ("Exits:", "Here:", "Items:", "Joren", "antern"):
+        assert listed not in page
+    assert page.count("<details") == 1  # the comment box
+    answer = client.post("/play/1", data={"line": "greet the old man"}, headers=HTMX).text
+    assert "Joren is the name" in answer and "take Joren's Lantern" in html.unescape(answer)
+    moved = client.post("/play/1", data={"line": "go north"}, headers=HTMX).text
+    story, _ = moved.split('class="comment-box"')
+    assert story.count("Wind combs the grass.") == 1
+    assert "go south (Crossroads)" in moved
+    again = client.get("/play/1").text
+    assert again.index(told) < again.index("Joren is the name") < again.index("Wind combs")
+
+
+def test_a_campaign_can_be_removed_and_its_comments_stay(tmp_path, store):
+    client = web(tmp_path)
+    for _ in range(2):
+        client.post("/campaigns", data={"adventure": "core_five_rooms"})
+    page = client.get("/campaigns").text
+    assert page.count("hx-confirm=") == 2
+    client.post("/comment/1", data={"kind": "earned", "text": _first_text(client)}, headers=HTMX)
+    assert client.post("/campaigns/1/remove", headers={"Sec-Fetch-Site": "cross-site"}
+                       ).status_code == 403
+    assert client.post("/campaigns/1/remove", headers=HTMX).text == ""
+    assert [c.campaign_id for c in store.list_campaigns()] == [2]
+    assert client.get("/play/1").status_code == 404
+    assert client.post("/campaigns/1/remove").status_code == 404
+    assert len(store.comments()) == 1  # they are about the book
+
+
+def _first_text(client) -> str:
+    page = client.get("/play/1").text
+    return re.search(r'name="text".*?Told right away.*?value="(\w+)"', page, re.S).group(1)
+
+
+def test_a_database_from_before_openings_still_opens(tmp_path):
+    import sqlite3
+
+    client = web(tmp_path)
+    client.post("/campaigns", data={"adventure": "core_five_rooms"})
+    with sqlite3.connect(tmp_path / "campaigns.db") as db:
+        db.execute("alter table campaigns drop column opening")
+        db.execute("alter table campaigns drop column removed_at")
+    client.post("/play/1", data={"line": "go north"}, headers=HTMX)
+    page = client.get("/play/1").text
+    assert "Four cracked pillars" in page and "Damp stone stairs" not in page
+
+
+def test_a_story_that_could_not_start_is_tried_again(tmp_path):
+    """With a refused key the error became the opening for good (review, 2027-01-02)."""
+    from solo_dm.infrastructure.llm.cost_log import LLMUnavailable
+
+    class Flaky(FakeLLM):
+        works, openings = False, 0
+
+        def narrate(self, outcome, scene):
+            if not self.works:
+                raise LLMUnavailable("key refused")
+            Flaky.openings += 1
+            return "Once upon a time."
+
+    client = TestClient(build_web_app(campaigns=tmp_path / "campaigns.db",
+                                      llm=lambda campaign_id: Flaky()))
+    page = client.post("/campaigns", data={"adventure": "core_five_rooms"},
+                       follow_redirects=True).text
+    assert "No answer from the model (key refused)." in page and "Damp stone stairs" in page
+    Flaky.works = True
+    for _ in range(2):
+        page = client.get("/play/1").text
+        assert "Once upon a time." in page and "key refused" not in page
+    assert Flaky.openings == 1

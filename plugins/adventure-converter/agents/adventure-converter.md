@@ -78,13 +78,18 @@ his play test the village's description told that the quest-giver pays if presse
 
 | Kind | How to tell | Where it goes |
 |---|---|---|
-| Read aloud | boxed text; what anyone sees, hears or smells on entering; what a person offers unasked | `description`, names, `activity`, `senses`, lore anyone may know |
-| Earned | text for the game master with a condition: "if asked", "if pressed", "on a success", "a hero who looks closely" | `reveals` on a challenge; an item that appears with it gets `requires` |
+| Read aloud | boxed text; what anyone sees, hears or smells on entering | `description`, names, `activity`, `senses`, lore anyone may know |
+| Earned | text for the game master with a condition: "if asked", "if pressed", "on a success", "a hero who looks closely"; what a person says or offers by themselves, which takes speaking to them first; a stranger's name | `reveals` on a challenge; an item that appears with it gets `requires` |
 | Never told | DCs, attitudes, tactics, stat blocks, why something works | only the fields the engine reads for it; never in a text |
 
 - **When you cannot tell, it is earned.** Write the call in `trace.yaml`.
-- One sentence of the book can hold two kinds: "she offers a potion; a hero who
-  asks for pay gets 5 silver" is a potion in plain sight and an earned offer.
+- **The hero walks in on strangers.** What the player reads first is what he sees: an
+  old woman, sobbing. Who she is, what happened and what she offers come when he
+  speaks to her (`unasked`, `tells_name`, `seen_as`; skills `challenges` and
+  `creatures`), and what she hands over `requires` that flag. In Jelle's play test he
+  read her name, her plea and her potion before he had said a word.
+- One sentence of the book can hold two earned things: "she offers a potion; a hero
+  who asks for pay gets 5 silver" is an offer she makes unasked and one he must ask for.
 - Before assembling, read every `description`, `activity` and item name and
   `description` once more as a player who has only just walked in: does it say
   what something does or hides, or what someone will do or pay if asked? Then

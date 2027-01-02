@@ -547,3 +547,49 @@ def test_an_ambush_is_told_as_a_surprise(llm):
     text = _narrate(llm, session, Intent(action="move"), events, inside.scene()).lower()
     assert "goblin" in text
     assert not any(term in text for term in ("initiative", "advantage", "ambushers", "roll"))
+
+
+# Jelle's play test, 2027-01-02: the storyteller sets the scene in prose, and a
+# stranger stays one until he is spoken to (scenario stranger_in_need).
+
+def _reads_as_a_story(text):
+    assert not any(line.lstrip().startswith(("-", "*", "#")) for line in text.splitlines()), text
+    for listed in ("Exits", "Here:", "Items", "narrator unavailable"):
+        assert listed not in text, text
+
+
+def test_the_opening_sets_the_scene_and_keeps_the_stranger_a_stranger(llm):
+    opening = _scenario(llm, "scenarios/stranger_in_need").tell_opening()
+    _reads_as_a_story(opening)
+    told = opening.lower()
+    assert "old man" in told and "rain" in told and "north" in told, opening
+    for unknown in ("joren", "goat", "lantern"):
+        assert unknown not in told, opening
+
+
+def test_arriving_tells_who_and_what_is_there(llm):
+    session = _scenario(llm, "core_five_rooms")
+    session.opening = "Damp stone stairs lead down, and a rusted gate stands open."
+    record = session.play_turn(SOLO_ACTOR, "go north")
+    _reads_as_a_story(record.narration)
+    for seen in ("pillar", "east", "west", "ring"):
+        assert seen in record.narration.lower(), record.narration
+
+
+def test_an_inscription_is_told_word_for_word(llm):
+    session = _scenario(llm, "scenarios/stranger_in_need")
+    narration = session.play_turn(SOLO_ACTOR, "I follow the track north").narration
+    assert "who calls by night is heard by day" in narration.lower(), narration
+    assert "goat" not in narration.lower(), narration
+
+
+@pytest.mark.parametrize("text", [
+    "I go to the old man",
+    "I kneel beside him and ask what is wrong",
+    "Good evening, sir!",
+])
+def test_going_to_the_stranger_earns_his_story(llm, text):
+    session = _scenario(llm, "scenarios/stranger_in_need")
+    record = session.play_turn(SOLO_ACTOR, text)
+    assert session.earned_in(record), (record.intent, record.narration)
+    assert "joren" not in record.narration.lower() and "goat" not in record.narration.lower()

@@ -275,6 +275,14 @@ class AttitudeChanged(Event):
     attitude: Attitude
 
 
+class CreatureNamed(Event):
+    """A stranger said its name: from now on it goes by that."""
+
+    type: Literal["creature_named"] = "creature_named"
+    target_id: str
+    name: str
+
+
 class AdventureWon(Event):
     type: Literal["adventure_won"] = "adventure_won"
 

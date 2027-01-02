@@ -13,6 +13,7 @@ from solo_dm.core.state.models import GameState
 from solo_dm.core.turn.comments import ShownText, TextComment, shown_texts
 from solo_dm.core.turn.intent import Intent
 from solo_dm.core.turn.outcome import earned_now, tell
+from solo_dm.core.turn.player_view import listed, place_actions, the
 from solo_dm.core.turn.resolve import resolve_intent
 from solo_dm.core.turn.scene import (
     NarratorScene,
@@ -55,6 +56,7 @@ class StoredCampaign(BaseModel):
     initial_state: GameState
     turns: list[TurnRecord]
     state: GameState
+    opening: str | None = None  # None: a campaign from before 2027-01-02
 
 
 class GameSession:
@@ -68,6 +70,7 @@ class GameSession:
         campaign_id: int | None = None,
         turns: list[TurnRecord] | None = None,
         lore: LorePort | None = None,
+        opening: str | None = None,
     ) -> None:
         self.adventure = adventure
         self.state = state
@@ -77,6 +80,7 @@ class GameSession:
         self.campaign_id = campaign_id
         self.turns: list[TurnRecord] = list(turns or [])
         self._lore = lore
+        self.opening = opening  # the start of the story, before the first turn
 
     @classmethod
     def start_campaign(cls, store: CampaignStorePort, adventure: Adventure, state: GameState,
@@ -90,13 +94,26 @@ class GameSession:
                dice: DicePort, lore: LorePort | None = None) -> "GameSession":
         stored = store.load(campaign_id)
         return cls(stored.adventure, stored.state, llm, dice, store, campaign_id, stored.turns,
-                   lore)
+                   lore, stored.opening)
 
-    def scene(self) -> SceneContext:
-        scene = build_scene(self.state, self.adventure)
+    def tell_opening(self) -> str:
+        """The storyteller sets the scene, once, before the first turn."""
+        if self.opening is None:
+            scene = self.scene()
+            outcome = tell(next(iter(self.state.party)), Intent(action="look"), [], scene,
+                           self.adventure, opening=True)
+            self.opening = self._llm.narrate(outcome, scene.for_narrator())
+            if self._store is not None:
+                self._store.set_opening(self.campaign_id, self.opening)
+        return self.opening
+
+    def scene(self, state: GameState | None = None) -> SceneContext:
+        scene = build_scene(state or self.state, self.adventure)
         recent = [SceneTurn(player_input=t.player_input, narration=t.narration)
                   for t in self.turns[-RECENT_TURNS:]]
-        scene = scene.model_copy(update={"recent": recent})
+        if self.opening is not None:
+            recent.insert(0, SceneTurn(player_input="", narration=self.opening))
+        scene = scene.model_copy(update={"recent": recent[-RECENT_TURNS:]})
         if self._lore is None:
             return scene
         return scene.model_copy(
@@ -118,11 +135,12 @@ class GameSession:
             # Said plainly: the narrator would turn it into "you cannot" in the fiction.
             narration = f"{resolution.blocked.rstrip('.')}, {NO_RULE_HINT}"
             return self._record(actor_id, player_input, intent, None, [], narration)
-        self.state = apply_events(self.state, resolution.events)
+        before = self.state
+        self.state = apply_events(before, resolution.events)
         outcome = tell(actor_id, intent, resolution.events, scene, self.adventure,
                        blocked=resolution.blocked, player_input=player_input)
         narration = self._llm.narrate(
-            outcome, self._narration_scene(intent, earned_now(resolution.events, self.adventure)))
+            outcome, self._narration_scene(intent, before, resolution.events, outcome.arrived))
         if intent.compound:
             narration = f"{narration} {COMPOUND_NOTE}"
         return self._record(actor_id, player_input, intent, None, resolution.events, narration)
@@ -131,13 +149,20 @@ class GameSession:
         """The texts a turn earned, which the screens show word for word (M8.6)."""
         return earned_now(record.events, self.adventure)
 
-    def _narration_scene(self, intent: Intent, just_earned: list[str]) -> NarratorScene:
+    def _narration_scene(self, intent: Intent, before: GameState, events: list[Event],
+                         arrived: bool) -> NarratorScene:
         """The scene after the turn, without goals; plus lore the interpreter asked
         for (plan 3.8), and what the party has learnt here, or everywhere when the
-        player asks what they know. Not a text earned this turn: the game prints it itself."""
-        known = earned_texts(self.state, self.adventure, everywhere=bool(intent.lore_query))
-        scene = self.scene().for_narrator([t for t in known if t not in just_earned])
-        if intent.action not in SENSING_ACTIONS:
+        player asks what they know. A text earned this turn the game prints itself, so
+        for the narrator it is not earned yet, nor is anything that comes with it: the
+        teller's name, the item that is now on offer."""
+        untold = apply_events(before, [
+            e for e in events if e.type != "creature_named"
+            and not (e.type == "quest_flag_set" and self.adventure.reveals(e.flag))])
+        scene = self.scene(untold).for_narrator(
+            earned_texts(untold, self.adventure, everywhere=bool(intent.lore_query)),
+            speaks_to=intent.target_id)
+        if intent.action not in SENSING_ACTIONS and not arrived:
             scene = scene.model_copy(update={"nearby": []})
         if self._lore is None or not intent.lore_query:
             return scene
@@ -153,7 +178,7 @@ class GameSession:
 
     def shown_texts(self) -> list[ShownText]:
         """What the player can comment on: only what he has read."""
-        last = self.turns[-1].narration if self.turns else None
+        last = self.turns[-1].narration if self.turns else self.opening
         return shown_texts(self.state, self.adventure, last)
 
     def comment_on(self, text: ShownText, should_be: Kind, note: str = "") -> None:
@@ -202,9 +227,9 @@ def describe_intent(intent: Intent, scene: SceneContext) -> str:
     """An intent in plain words, from the scene's names, to ask back with."""
     names = {e.exit_id: f"the way {e.direction}" for e in scene.exits}
     names |= {c.creature_id: c.in_a_sentence for c in scene.creatures}
-    names |= {i.item_id: f"the {i.name}" for i in scene.items}
-    names |= {i.item_id: f"the {i.name}" for m in scene.party for i in m.inventory}
-    names |= {w.weapon_id: f"the {w.name}" for m in scene.party for w in m.weapons}
+    names |= {i.item_id: the(i.name) for i in scene.items}
+    names |= {i.item_id: the(i.name) for m in scene.party for i in m.inventory}
+    names |= {w.weapon_id: the(w.name) for m in scene.party for w in m.weapons}
     target = names.get(scene.without_goal(intent.target_id or intent.item_id) or "", "")
     exit_ = next((e for e in scene.exits if e.exit_id == intent.target_id), None)
     if intent.action == "ability_check":
@@ -227,15 +252,5 @@ def describe_intent(intent: Intent, scene: SceneContext) -> str:
 def clarifying_question(scene: SceneContext) -> str:
     """Asked after the retry also failed (plan 3.5 step 3): what can be done here,
     built from the scene so it needs no model call and names nothing hidden."""
-    options = [f"go {e.direction}" for e in scene.exits]
-    for c in scene.creatures:
-        if not c.alive:
-            options.append(f"search {c.in_a_sentence}")
-        elif c.attitude == "hostile":
-            options.append(f"attack {c.name}")
-        else:
-            options.append(f"talk to {c.name}")
-    options += [f"take {i.name}" for i in scene.items]
-    listed = " or ".join(options) if len(options) <= 2 else (
-        ", ".join(options[:-1]) + " or " + options[-1])
-    return f"I did not understand that. Do you want to {listed}, or something else?"
+    options = listed(place_actions(scene) or ["look around"], "or")
+    return f"I did not understand that. Do you want to {options}, or something else?"

@@ -52,6 +52,8 @@ class ChallengeSuccess(SetFlag):
     # The text this earns, written for the player and shown word for word. It
     # leaves the adventure only once the flag is set, so the flag is its own.
     reveals: str | None = None
+    # The creature says its name with this: until then it is its `seen_as`.
+    tells_name: bool = False
 
 
 class FailureDamage(AdventureModel):
@@ -75,6 +77,9 @@ class CheckConsequence(AdventureModel):
     goal: str  # what the attempt achieves, e.g. "get onto the platform and free Min-soo"
     ability: Ability | None = None
     by: EarnedBy | None = None
+    # Told by itself to whoever first speaks to the creature, whatever he says
+    # (Jelle, 2027-01-02): a plea for help, not an answer.
+    unasked: bool = False
     skill: str | None = None
     # The DC the adventure states, if it states one (M7); otherwise Python sets it
     # from the interpreter's task category, as for any fallback (plan 3.7).
@@ -93,6 +98,10 @@ class CheckConsequence(AdventureModel):
         if self.by is not None and (self.skill or self.dc or self.retry_dc or self.on_failure):
             raise ValueError("a challenge earned by an action has no roll, so no skill, dc, "
                              "retry_dc or on_failure")
+        if self.unasked and self.by != "talk":
+            raise ValueError("what a creature tells unasked is earned by talk")
+        if (self.unasked or self.on_success.tells_name) and not self.on_success.reveals:
+            raise ValueError("what a creature tells is a text: it needs reveals")
         return self
 
 
@@ -176,6 +185,9 @@ class EntityPlacement(AdventureModel):
     srd_ref: FileId
     # A person's own name (M8.6: Wenna, a commoner); without it the stat block's.
     name: str | None = None
+    # A stranger, as anyone sees them ("old woman"), until they say their name:
+    # the challenge with `tells_name`.
+    seen_as: str | None = None
     location: str
     attitude: Attitude
     tags: tuple[str, ...] = ()
@@ -392,6 +404,19 @@ def _reference_problems(adventure: Adventure) -> list[str]:
     for loc in adventure.locations:
         problems += [f"'{loc.id}' uses unknown item '{u.item}'"
                      for u in loc.uses if u.item is not None and u.item not in items]
+    for creature in adventure.entities:
+        introductions = [c.id for c in creature.checks if c.on_success.tells_name]
+        problems += [f"'{c.id}' tells_name, but its text does not hold the name"
+                     for c in creature.checks if c.on_success.tells_name and creature.name
+                     and creature.name not in c.on_success.reveals]
+        if creature.seen_as and not (creature.name and introductions):
+            problems.append(f"'{creature.id}' has seen_as, so it needs a name and a "
+                            "challenge that tells_name")
+        if introductions and not creature.seen_as:
+            problems.append(f"'{introductions[0]}' tells_name, but '{creature.id}' has no seen_as")
+    problems += [f"'{c.id}' is told by a creature, so it cannot be at '{loc.id}'"
+                 for loc in adventure.locations for c in loc.checks
+                 if c.unasked or c.on_success.tells_name]
     setters = [i.on_take.set_flag for i in adventure.items if i.on_take]
     setters += [s.set_flag for loc in adventure.locations for s in (*loc.uses, *loc.on_enter)]
     setters += [c.on_success.set_flag for c in adventure.challenges()]

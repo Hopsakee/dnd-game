@@ -54,9 +54,9 @@ from starlette.staticfiles import StaticFiles
 from solo_dm.core.ports import CampaignSummary
 from solo_dm.core.turn.comments import ShownText
 from solo_dm.core.turn.player_view import (
-    creature_label,
-    exit_label,
     expand_shortcut,
+    place_in_prose,
+    quick_actions,
     revealed_map,
 )
 from solo_dm.core.turn.scene import SceneContext
@@ -82,6 +82,7 @@ CATEGORIES = {"read_aloud": "should be told right away",
 TOLD_AS = {"narrated": "The storyteller, last turn", "read_aloud": "Told right away",
            "earned": "Earned or found"}
 
+BUILT_IN = ("search", "look", "inv", "hp", "map")  # buttons that are always there
 SCROLL_DOWN = "window.scrollTo(0, document.body.scrollHeight)"
 
 
@@ -92,6 +93,7 @@ class WebServices:
     open_session: Callable[[int], GameSession]
     new_session: Callable[[str], GameSession]
     list_campaigns: Callable[[], list[CampaignSummary]]
+    remove_campaign: Callable[[int], None]
     adventures: Callable[[], list[str]]
     cost_report: Callable[[], str]
     actor_id: str
@@ -145,7 +147,12 @@ def create_web_app(services: WebServices) -> FastHTML:
     def campaigns():
         rows = [Li(A(f"{c.title}", href=f"/play/{c.campaign_id}"),
                    Span(f" campaign {c.campaign_id}, {c.turns} turns, {c.outcome}",
-                        cls="muted"))
+                        cls="muted"),
+                   Form(Button("Remove", cls="quick"), method="post",
+                        action=f"/campaigns/{c.campaign_id}/remove", cls="remove",
+                        hx_post=f"/campaigns/{c.campaign_id}/remove", hx_target="closest li",
+                        hx_swap="delete",
+                        hx_confirm=f"Remove campaign {c.campaign_id}, {c.title}?"))
                 for c in reversed(services.list_campaigns())]
         new = Form(
             Select(*[Option(a, value=a) for a in services.adventures()], name="adventure"),
@@ -162,17 +169,28 @@ def create_web_app(services: WebServices) -> FastHTML:
         session = services.new_session(adventure)
         return RedirectResponse(f"/play/{session.campaign_id}", status_code=303)
 
+    @app.post("/campaigns/{campaign_id}/remove")
+    def remove(campaign_id: int, request: Request):
+        try:
+            services.remove_campaign(campaign_id)
+        except UnknownCampaign:
+            return not_found(campaign_id)
+        if "HX-Request" not in request.headers:
+            return RedirectResponse("/campaigns", status_code=303)
+        return ""
+
     @app.get("/play/{campaign_id}")
     def play(campaign_id: int):
-        session = session_or_404(campaign_id)
-        if session is None:
-            return not_found(campaign_id)
-        log = [P(session.adventure.title, cls="muted")]
+        with lock_for(campaign_id):  # a reload must not pay for a second opening
+            session = session_or_404(campaign_id)
+            if session is None:
+                return not_found(campaign_id)
+            log = [P(session.adventure.title, cls="muted"), *opening_entry(session)]
         log += [turn_entry(t, session.earned_in(t)) for t in session.turns]
         return page(
             session.adventure.title,
             campaign_nav(campaign_id, "play"),
-            room_panel(session.scene()),
+            status_line(session.scene()),
             Div(*log, id="log", **{"hx-on::after-settle": SCROLL_DOWN}),
             play_controls(campaign_id, session, services.actor_id),
             Script(SCROLL_DOWN),
@@ -188,7 +206,7 @@ def create_web_app(services: WebServices) -> FastHTML:
         if "HX-Request" not in request.headers:  # a plain form post: show the page
             return RedirectResponse(f"/play/{campaign_id}", status_code=303)
         return (*entries,
-                room_panel(session.scene(), oob=True),
+                status_line(session.scene(), oob=True),
                 play_controls(campaign_id, session, services.actor_id, oob=True))
 
     @app.post("/comment/{campaign_id}")
@@ -254,6 +272,21 @@ def refuse_other_sites(req: Request):
     return Response("Refused: this request came from another site.", status_code=403)
 
 
+def opening_entry(session: GameSession) -> list:
+    """How the story starts. Told on the first visit; when the model does not answer,
+    the place in plain words, and the next visit tries again."""
+    warning = []
+    if session.opening is None and not session.turns:
+        try:
+            session.tell_opening()
+        except LLMUnavailable as unavailable:
+            warning = [P(f"No answer from the model ({unavailable}).", cls="warn")]
+    if session.opening is None and session.turns:
+        return []  # a campaign from before 2027-01-02, or one begun without the model
+    return [Div(*warning, P(session.opening or place_in_prose(session.scene()), cls="dm"),
+                cls="entry")]
+
+
 def handle_line(session: GameSession, services: WebServices, line: str) -> list:
     """One input line, as the terminal handles it: built-in commands without the
     model, everything else a turn through the session."""
@@ -264,7 +297,7 @@ def handle_line(session: GameSession, services: WebServices, line: str) -> list:
     scene = session.scene()
     builtin = {
         "help": lambda: P(HELP),
-        "look": lambda: room_view(scene),
+        "look": lambda: P(place_in_prose(scene), cls="dm"),
         "inv": lambda: inventory_view(scene),
         "inventory": lambda: inventory_view(scene),
         "i": lambda: inventory_view(scene),
@@ -278,7 +311,6 @@ def handle_line(session: GameSession, services: WebServices, line: str) -> list:
         return [info(line, P(flag_turn(session, rest)))]
     if command in builtin and not rest:
         return [info(line, builtin[command]())]
-    location_before = session.state.party_location
     try:
         record = session.play_turn(services.actor_id, line)
     except LLMUnavailable as unavailable:
@@ -286,8 +318,6 @@ def handle_line(session: GameSession, services: WebServices, line: str) -> list:
                              "Nothing happened; try again.", cls="warn"))]
     entries = [turn_entry(record, session.earned_in(record))]
     after = session.scene()
-    if session.state.party_location != location_before:
-        entries.append(Div(room_view(after), cls="entry room-entry"))
     if after.in_combat and after.active_combatant == services.actor_id:
         entries.append(P("Your turn.", cls="muted"))
     if session.state.outcome != "playing":
@@ -377,40 +407,11 @@ def outcome_text(outcome: str) -> str:
             }.get(outcome, outcome)
 
 
-def room_view(scene: SceneContext):
-    exits = ", ".join(
-        exit_label(e)
-        for e in scene.exits)
-    parts = [P(Span(scene.location_name, cls="room-name")),
-             P(scene.description.strip()), P(f"Exits: {exits}")]
-    if scene.creatures:
-        parts.append(P("Here: " + ", ".join(creature_label(c) for c in scene.creatures)))
-    if scene.items:
-        parts.append(P("Items: " + ", ".join(i.name for i in scene.items)))
-    if scene.hazards:
-        parts.append(P("Noticed: " + ", ".join(h.name for h in scene.hazards)))
-    if scene.nearby:
-        parts.append(P("Nearby: " + "; ".join(f"{n.direction}: {n.senses}"
-                                              for n in scene.nearby)))
-    return Div(*parts)
-
-
-def room_panel(scene: SceneContext, oob: bool = False):
+def status_line(scene: SceneContext, oob: bool = False):
+    """Where the party is and how it is doing. The place itself is in the story."""
     party = ", ".join(f"{m.name} {m.hp}/{m.max_hp} HP" for m in scene.party)
-    return Details(Summary(scene.location_name, Span(f" · {party}", cls="muted")),
-                   room_view(scene), id="room", **({"hx_swap_oob": "true"} if oob else {}))
-
-
-def quick_actions(scene: SceneContext) -> list[str]:
-    """Buttons for what can be done here; every one is a line the player could type."""
-    actions = [f"force {e.direction}" if e.stuck else f"go {e.direction}" for e in scene.exits]
-    actions += [f"attack {c.name}" for c in scene.creatures
-                if c.alive and c.attitude == "hostile"]
-    actions += [f"search {c.name}" for c in scene.creatures if not c.alive]
-    actions += [f"take {i.name}" for i in scene.items]
-    actions += [f"use {i.name}" for m in scene.party for i in m.inventory]
-    actions += [f"wield {w.name}" for m in scene.party for w in m.weapons if not w.wielded]
-    return actions + ["search", "look", "inv", "hp", "map"]
+    return Div(Span(scene.location_name, cls="room-name"), Span(f" · {party}", cls="muted"),
+               id="room", **({"hx_swap_oob": "true"} if oob else {}))
 
 
 def play_controls(campaign_id: int, session: GameSession, actor_id: str, oob: bool = False):
@@ -421,8 +422,9 @@ def play_controls(campaign_id: int, session: GameSession, actor_id: str, oob: bo
                    comment_box(campaign_id, session), id="controls", **extra)
     scene = session.scene()
     target = {"hx_post": f"/play/{campaign_id}", "hx_target": "#log", "hx_swap": "beforeend"}
-    buttons = [Button(a, type="button", hx_vals=_vals(a), cls="quick", **target)
-               for a in quick_actions(scene)]
+    actions = quick_actions(scene) | {line: line for line in BUILT_IN}
+    buttons = [Button(label, type="button", hx_vals=_vals(line), cls="quick", **target)
+               for line, label in actions.items()]
     form = Form(
         Input(name="line", placeholder="What do you do?", autocomplete="off",
               aria_label="What do you do?"),

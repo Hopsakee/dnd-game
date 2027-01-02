@@ -31,6 +31,7 @@ from solo_dm.core.state.events import (
     CoinsTaken,
     CombatEnded,
     CreatureDrawn,
+    CreatureNamed,
     DamageDealt,
     DoorUnlocked,
     Event,
@@ -99,6 +100,9 @@ def _resolve(state, adventure, actor_id, intent, dice) -> list[Event]:
     that rule, aimed at the challenge's creature."""
     aimed = next(((who, c) for who, c in open_challenges(state, adventure)
                   if c.id == intent.target_id), None)
+    told = _told_unasked(state, adventure, intent, aimed)
+    if told is not None:
+        return _challenge_won(state, adventure, actor_id, told, dice)
     if aimed is not None:
         creature_id, challenge = aimed
         intent = intent.model_copy(update={"target_id": creature_id})
@@ -109,6 +113,19 @@ def _resolve(state, adventure, actor_id, intent, dice) -> list[Event]:
         if intent.action == challenge.by:
             return _challenge_won(state, adventure, actor_id, challenge, dice)
     return _ACTIONS.get(intent.action, _no_rule_yet)(state, adventure, actor_id, intent, dice)
+
+
+def _told_unasked(state, adventure, intent, aimed) -> CheckConsequence | None:
+    """What a creature tells by itself goes before whatever else it is asked. Not
+    before a roll the book sets, and not when it is hostile."""
+    creature_id, challenge = aimed or (intent.target_id, None)
+    if challenge is not None and challenge.unasked:
+        return challenge if intent.action in ("talk", "ability_check") else None
+    if intent.action != "talk" or (challenge is not None and challenge.by != "talk"):
+        return None
+    return next((c for who, c in open_challenges(state, adventure)
+                 if c.unasked and who == creature_id
+                 and state.creatures[who].attitude != "hostile"), None)
 
 
 def _aftermath(actor_id: str, after: GameState, dice: DicePort) -> list[Event]:
@@ -341,6 +358,9 @@ def _challenge_won(state, adventure, actor_id, challenge: CheckConsequence, dice
     """What success sets, and where it puts the party. The text it earns is read
     from the adventure by this flag."""
     events = _flag_set(state, adventure, actor_id, challenge.on_success.set_flag)
+    if challenge.on_success.tells_name:
+        teller = next(e for e in adventure.entities if challenge in e.checks)
+        events.append(CreatureNamed(actor_id=teller.id, target_id=teller.id, name=teller.name))
     after = apply_events(state, events)
     if challenge.on_success.move_to is not None and after.outcome == "playing":
         events += _enter(after, adventure, actor_id, challenge.on_success.move_to, dice)

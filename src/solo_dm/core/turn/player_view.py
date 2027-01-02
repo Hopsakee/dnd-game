@@ -1,15 +1,17 @@
 """What the player's screens show, shared by the terminal and the web app:
-shortcut expansion and the map of discovered rooms. Built from state, so it
-never names a room or a hidden exit the party has not found."""
+shortcut expansion, a place in prose, what can be done there, and the map of
+discovered rooms. Built from state, so it never names a room or a hidden exit the
+party has not found."""
 
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Iterable, Mapping
 
 from pydantic import BaseModel
 
 from solo_dm.core.adventure.map_schema import AdventureMap
 from solo_dm.core.adventure.schema import Adventure
 from solo_dm.core.state.models import GameState
-from solo_dm.core.turn.scene import SceneCreature, SceneExit
+from solo_dm.core.turn.scene import PerceivedScene
 
 # Typed often, so short (play-test flag 10, 2026-11-13). Only the first word is
 # expanded: "a goblin" is "attack goblin".
@@ -23,18 +25,77 @@ def expand_shortcut(line: str) -> str:
     return f"{SHORTCUTS[first.lower()]} {rest}".strip()
 
 
-def exit_label(e: SceneExit) -> str:
-    """'north (Pillared Hall, locked)', as the room view lists an exit."""
-    state = ", locked" if e.locked else ", stuck" if e.stuck else ""
-    door = "door, " if e.door else ""
-    return f"{e.direction} ({door}{e.leads_to or 'unexplored'}{state})"
+def place_actions(scene: PerceivedScene) -> dict[str, str]:
+    """What this place offers: each line the player could type, and its label. The
+    story may leave out a way, a person or an item; this does not (Jelle, 2027-01-02)."""
+    actions = {}
+    for e in scene.exits:
+        line = f"force {e.direction}" if e.stuck else f"go {e.direction}"
+        known = [note for note in (e.leads_to, "locked" if e.locked else None) if note]
+        actions[line] = f"{line} ({', '.join(known)})" if known else line
+    lines = []
+    for c in scene.creatures:
+        lines.append(f"search {c.name}" if not c.alive else
+                     f"attack {c.name}" if c.attitude == "hostile" else
+                     f"talk to {c.in_a_sentence}")
+    lines += [f"take {i.name}" for i in scene.items]
+    return actions | {line: line for line in lines}
 
 
-def creature_label(c: SceneCreature) -> str:
-    """'Wenna (waits by the water wheel)': who is here and what they are doing,
-    which a room's description leaves out (M8.6)."""
-    doing = ("dead" if not c.alive else "at a distance" if c.at_a_distance else c.activity)
-    return f"{c.name} ({doing})" if doing else c.name
+def quick_actions(scene: PerceivedScene) -> dict[str, str]:
+    """What the place offers, and what the party can do with what it carries."""
+    lines = [f"use {i.name}" for m in scene.party for i in m.inventory]
+    lines += [f"wield {w.name}" for m in scene.party for w in m.weapons if not w.wielded]
+    return place_actions(scene) | {line: line for line in lines}
+
+
+def place_in_prose(scene: PerceivedScene) -> str:
+    """The place as it is now, without the storyteller: for `look`, which is free, and
+    for when the model does not answer. Names what is here, never a list."""
+    told = [" ".join(scene.description.split())]
+    alike: Counter[tuple] = Counter()  # two goblins are told as two goblins
+    for c in scene.creatures:
+        who = c.name if c.named else _a(c.name.lower())
+        if c.activity:
+            told.append(f"{who} {c.activity}.")
+            continue
+        doing = (("lies dead", "lie dead") if not c.alive else
+                 ("keeps its distance", "keep their distance") if c.at_a_distance else
+                 ("is here", "are here"))
+        alike[who, c.name.lower(), doing] += 1
+    for (who, name, (one, many)), count in alike.items():
+        told.append(f"{who} {one}." if count == 1 else
+                    f"{NUMBERS.get(count, count)} {_plural(name)} {many}.")
+    if scene.items:
+        told.append(f"You see {listed(the(i.name) for i in scene.items)}.")
+    if scene.hazards:
+        told.append(f"You have noticed {listed(the(h.name) for h in scene.hazards)}, "
+                    "and keep clear.")
+    told += [f"From the way {n.direction} you notice {n.senses}." for n in scene.nearby]
+    return " ".join(told)
+
+
+NUMBERS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six"}
+
+
+def _a(name: str) -> str:
+    return f"{'An' if name[0] in 'aeiou' else 'A'} {name}"
+
+
+def the(name: str) -> str:
+    """'the Iron Key', but "Osk's Lamp"."""
+    return name if "'s " in name else f"the {name}"
+
+
+def _plural(name: str) -> str:
+    if name.endswith("f"):
+        return f"{name[:-1]}ves"
+    return f"{name}es" if name.endswith(("s", "x", "ch", "sh")) else f"{name}s"
+
+
+def listed(names: Iterable[str], word: str = "and") -> str:
+    *first, last = names
+    return f"{', '.join(first)} {word} {last}" if first else last
 
 
 class MapRoom(BaseModel):

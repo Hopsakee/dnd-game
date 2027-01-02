@@ -6,6 +6,7 @@ import pytest
 from solo_dm.composition_root import PROJECT_ROOT, build_session
 from solo_dm.core.state.apply import apply_events
 from solo_dm.core.turn.intent import Intent
+from solo_dm.core.turn.player_view import quick_actions
 from solo_dm.core.turn.resolve import resolve_intent
 from solo_dm.infrastructure.adventures.yaml_adventure_source import YamlAdventureSource
 from solo_dm.infrastructure.dice.seeded_dice import SeededDice
@@ -76,6 +77,7 @@ def do(adventure, state, faces=(), **intent):
 @needs_gold
 def test_gold_azzinax_one_silver_in_the_fountain_opens_its_doors_and_leaves_seven():
     adventure, state = gold_at("village")
+    _, state = do(adventure, state, action="talk", target_id="old_woman")
     _, state = do(adventure, state, action="talk", target_id="ask_for_payment")
     _, state = do(adventure, state, action="take", target_id="silver_pieces")
     assert str(state.party["hero"].coins) == "18 gp, 8 sp"
@@ -139,6 +141,7 @@ def test_gold_azzinax_the_village_does_not_give_hye_youngs_silver_away():
     """M8.6 (Jelle's play test, 2026-12-31): she pays if pressed, and nothing on
     the screen or in the narrator's hands says so before she is asked."""
     session = build_session("revenge_of_azzinax", SeededDice(0), FakeLLM())
+    session.play_turn("hero", "greet the old woman")
     scene = session.scene()
     assert [i.item_id for i in scene.items] == ["healing_potion"]
     told = scene.for_narrator().model_dump_json().lower()
@@ -151,7 +154,26 @@ def test_gold_azzinax_the_village_does_not_give_hye_youngs_silver_away():
 @needs_gold
 def test_gold_azzinax_hye_young_gives_the_potion_or_the_purse():
     adventure, state = gold_at("village")
+    _, state = do(adventure, state, action="talk", target_id="old_woman")
     _, state = do(adventure, state, action="take", target_id="healing_potion")
     blocked = resolve_intent(state, adventure, "hero",
                              Intent(action="take", target_id="silver_pieces"), FixedDice([]))
     assert blocked.blocked is not None
+
+
+@needs_gold
+def test_gold_azzinax_the_old_woman_is_a_stranger_until_he_speaks_to_her():
+    """Jelle's play test, 2027-01-02: he read her name, her plea and her potion
+    before he had said a word to her."""
+    session = build_session("revenge_of_azzinax", SeededDice(0), FakeLLM())
+    scene = session.scene()
+    told = (scene.for_narrator().model_dump_json() + session.tell_opening()
+            + " ".join(quick_actions(scene)) + str(session.shown_texts())).lower()
+    for secret in ("hye", "min-soo", "min_soo", "grandson", "goblin", "potion"):
+        assert secret not in told, secret
+    assert session.opening.startswith("Smoke drifts over a village")
+    assert "An old woman stands alone in the wreckage, sobbing." in session.opening
+    plea = session.earned_in(session.play_turn("hero", "greet the old woman"))[0]
+    assert "I am Hye-young" in plea and "Min-soo" in plea
+    assert [c.name for c in session.scene().creatures] == ["Hye-young"]
+    assert "take Potion of Healing" in quick_actions(session.scene())

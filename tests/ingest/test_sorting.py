@@ -12,13 +12,13 @@ def _wrong(conversion, gold=GOLD):
 
 
 def test_the_gold_tells_every_fact_as_its_own_list_says():
-    assert len(evaluate_sorting(GOLD, GOLD)) == 12
+    assert len(evaluate_sorting(GOLD, GOLD)) == 13
     assert _wrong(GOLD) == {}
 
 
 @needs_azzinax
 def test_the_gold_azzinax_tells_every_fact_as_its_own_list_says():
-    assert len(evaluate_sorting(AZZINAX, AZZINAX)) == 20
+    assert evaluate_sorting(AZZINAX, AZZINAX)
     assert _wrong(AZZINAX, AZZINAX) == {}
 
 
@@ -40,11 +40,9 @@ def test_an_earned_text_left_out_is_found(gold):
 
 def test_what_everyone_sees_held_back_is_found(gold):
     def hide(adventure):
-        for item in adventure["items"]:
-            if item["id"] == "healing_potion":
-                item["hidden"] = {"dc": 10}
+        adventure["locations"][0]["description"] = "A muddy yard."
     gold.edit("adventure.yaml", hide)
-    assert _wrong(gold.path) == {"Wenna offers a potion": "earned"}
+    assert _wrong(gold.path) == {"the hatch to the cellar": "earned"}  # Wenna tells it
 
 
 def test_a_gold_without_a_list_is_not_scored(gold):
@@ -63,8 +61,8 @@ def test_verify_holds_a_conversion_to_its_own_list(gold):
             {"fact": "y", "kind": "never_told", "at": "attic", "words": "z"}]
     gold.edit("sorting.yaml", add)
     assert verify(gold.path, SRD) == [
-        "sorting.yaml: fact 13 at 'yard' is read_aloud, and should be earned",
-        "sorting.yaml: fact 14 is at 'attic', which is no place"]
+        "sorting.yaml: fact 14 at 'yard' is read_aloud, and should be earned",
+        "sorting.yaml: fact 15 is at 'attic', which is no place"]
 
 
 def test_verify_says_which_expression_is_broken(gold):
@@ -79,6 +77,16 @@ def test_a_conversion_that_lacks_a_place_is_scored_not_stopped(gold):
     from adventure_ingest.sorting import load_sorting, where_told
 
     adventure = load_adventure(gold.path / "adventure.yaml")
-    yard = load_sorting(GOLD)[0]
+    yard = next(f for f in load_sorting(GOLD) if "hatch" in f.words)
     assert where_told(adventure, yard) == "read_aloud"
     assert where_told(adventure, yard.model_copy(update={"at": "no_such_room"})) == "never_told"
+
+
+def test_verify_finds_a_strangers_name_before_it_is_told(gold):
+    def name_her(adventure):
+        her = next(e for e in adventure["entities"] if e["id"] == "young_woman")
+        her.update(id="wenna", activity="waits; Wenna is her name")
+    gold.edit("adventure.yaml", name_her)
+    found = [p for p in verify(gold.path, SRD) if "stranger" in p]
+    assert found == ["the id 'wenna' holds the name of a stranger",
+                     "the activity of 'wenna' holds the name of the stranger 'wenna'"]

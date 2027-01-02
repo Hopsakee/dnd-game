@@ -16,7 +16,7 @@ ToldAs = Kind | Literal["narrated"]  # narrated: the model's words, not the adve
 class AdventureText:
     kind: Kind
     source: str  # the id of the place, creature, item, hazard or challenge it is from
-    part: Literal["name", "description", "senses", "activity", "reveals"]
+    part: Literal["name", "seen_as", "description", "senses", "activity", "reveals"]
     text: str
 
 
@@ -33,8 +33,11 @@ def texts_at(adventure: Adventure, place: str) -> Iterator[AdventureText]:
     for hazard in loc.hazards:
         yield AdventureText("earned", hazard.id, "name", hazard.name)
     for creature in here:
+        if creature.seen_as:
+            yield AdventureText("read_aloud", creature.id, "seen_as", creature.seen_as)
         if creature.name:
-            yield AdventureText("read_aloud", creature.id, "name", creature.name)
+            kind = "earned" if creature.seen_as else "read_aloud"
+            yield AdventureText(kind, creature.id, "name", creature.name)
         if creature.activity:
             yield AdventureText("read_aloud", creature.id, "activity", creature.activity)
         yield from _earned(creature.checks)

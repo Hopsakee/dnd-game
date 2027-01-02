@@ -20,7 +20,7 @@ def initial_state(
 ) -> GameState:
     creatures = [
         creature_from_stat_block(bestiary[e.srd_ref], e.id, e.location, e.attitude, e.name,
-                                 e.behaviours)
+                                 e.behaviours, e.seen_as)
         for e in adventure.entities
     ]
     own = tuple(i.id for i in adventure.items if i.carried_by == PARTY)

@@ -96,10 +96,10 @@ uv run solo-dm web                        # http://127.0.0.1:5001
 uv run solo-dm web --port 8080
 ```
 
-Home offers to continue the latest campaign; Campaigns lists them all and starts
-a new game. In a campaign: Play (the story, a box with the room, buttons for
-what can be done here and an input line that takes the same shortcuts and
-commands as the terminal), Character, Inventory and Map (the discovered rooms,
+Home offers to continue the latest campaign; Campaigns lists them all, starts a new
+game and removes one (kept in the database, off the list). In a campaign: Play (the
+story, buttons for what can be done here and an input line that takes the same
+shortcuts and commands as the terminal), Character, Inventory and Map (the discovered rooms,
 yours highlighted). Cost shows the model spend.
 
 Did the game tell you something at once that you should have earned, or the other
@@ -190,7 +190,11 @@ they have earned it.
 - The narrator gets a chosen list of fields (`core/turn/outcome.py`): no goals, no
   challenge ids, no flag names, no DCs, and not the interpreter's own words.
 - `name` on an entity: a person's own name; `srd/creatures/commoner.yaml` is their
-  stat block. The screen shows who is here and what they are doing (`activity`).
+  stat block. What they are doing (`activity`) is told with the place.
+- `seen_as`: a stranger goes by that ("old woman") until a challenge with
+  `tells_name`. `unasked: true`: told to whoever first speaks to them, whatever he says.
+- The narrator tells a place in prose, on arrival and as the opening of the story; the
+  exits and items are only buttons.
 - An item that appears once something is earned has `requires: {flags: [...]}`.
 - `adventure-ingest verify` refuses a DC in anything the player reads.
 
